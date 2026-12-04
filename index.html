@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121413">
+<title>Liegestütz-Zähler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, training
+   IDEA a gym scoreboard bolted above a training mat
+   PICTURE the live camera with skeleton, giant rep number, vertical depth gauge
+   COLOUR mat graphite ground, chalk ink, signal orange for the count, green for a valid rep, red for too shallow
+   TYPE Barlow Condensed 800 for numbers + Barlow
+   LAYOUT laptop: camera stage left, controls column right; phone: stage fills top, compact controls below */
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#121413);--panel:light-dark(#ffffff,#1c1f1d);--ink:light-dark(#151716,#f1efe9);--mute:light-dark(#5d625f,#a3a8a4);--line:light-dark(#d9d6cf,#2e3330);--hot:#ff5a1f;--ok:#1fbf6a;--bad:#e5484d;--stage:#0c0e0d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden}
+.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));padding-top:max(8px,env(safe-area-inset-top,0px));padding-bottom:max(10px,env(safe-area-inset-bottom,0px));gap:10px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+h1{font:800 clamp(24px,4vw,34px)/1.05 "Barlow Condensed",sans-serif;letter-spacing:-.01em;margin:0}
+.today{color:var(--mute);font-size:14px;white-space:nowrap}
+.today b{color:var(--ink)}
+.stage{position:relative;background:var(--stage);border-radius:14px;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cv.mirror{transform:scaleX(-1)}
+.count{position:absolute;left:14px;top:6px;font:800 clamp(96px,22vw,200px)/1 "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.55);font-variant-numeric:tabular-nums;transition:color .15s}
+.count.pop{color:var(--ok)}
+.count.miss{color:var(--bad)}
+.gauge{position:absolute;right:14px;top:16px;bottom:64px;width:22px;border-radius:11px;background:rgba(255,255,255,.14);overflow:hidden}
+.gauge i{position:absolute;left:0;right:0;bottom:0;background:var(--hot);border-radius:11px;transition:height .06s linear}
+.gauge b{position:absolute;left:-4px;right:-4px;height:3px;background:#fff}
+.gauge.down i{background:var(--ok)}
+.glab{position:absolute;right:42px;font-size:13px;color:#fff;opacity:.8;transform:translateY(-50%);white-space:nowrap}
+.status{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chip{background:rgba(0,0,0,.62);color:#fff;border-radius:999px;padding:6px 12px;font-size:15px;font-weight:500}
+.chip.warn{background:var(--bad)}
+.chip.good{background:var(--ok);color:#06210f}
+.intro{position:absolute;inset:0;display:grid;place-content:center;gap:16px;padding:20px;color:#eceae4;text-align:left;background:linear-gradient(#1a1e1c,#0c0e0d)}
+.intro>div{display:grid;gap:16px}
+.intro svg{width:min(420px,80vw);height:auto;justify-self:center}
+.intro ol{margin:0;padding-left:20px;max-width:30em;font-size:15px}
+.intro li{margin:4px 0}
+.cdown{position:absolute;inset:0;display:grid;place-items:center;font:800 160px/1 "Barlow Condensed",sans-serif;color:#fff;background:rgba(0,0,0,.35)}
+.panel{display:grid;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,select{font:600 16px Barlow,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button:active{transform:translateY(1px)}
+#go{background:var(--hot);border-color:var(--hot);color:#fff;flex:1 1 160px;font-size:18px}
+#go.stop{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-width:72px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.lbl{font-size:14px;color:var(--mute)}
+.tog[aria-pressed=true]{border-color:var(--hot);box-shadow:inset 0 0 0 1px var(--hot)}
+.hist{font-size:14px;color:var(--mute);display:flex;gap:12px;flex-wrap:wrap}
+.hist span{white-space:nowrap}
+.note{font-size:13px;color:var(--mute)}
+details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
+.err{background:var(--bad);color:#fff;padding:10px 12px;border-radius:10px;font-size:15px}
+@media(min-width:900px) and (min-aspect-ratio:4/3){.app{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}header{grid-column:1/-1}.panel{align-content:start;overflow:auto}}
+@media(prefers-reduced-motion:reduce){.count,.gauge i{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Liegestütz-Zähler</h1>
+    <div class="today">Heute <b id="todayN">0</b> Wdh.</div>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="cv" class="mirror"></canvas>
+    <div class="count" id="count">0</div>
+    <div class="gauge" id="gauge" hidden><i id="gfill" style="height:100%"></i><b id="gtop"></b><b id="gbot"></b></div>
+    <div class="glab" id="glabDown" hidden>tief genug</div>
+    <div class="status" id="status"></div>
+    <div class="intro" id="intro">
+      <div id="introFloor">
+      <svg viewBox="0 0 420 170" aria-hidden="true">
+        <rect x="0" y="140" width="420" height="10" rx="3" fill="#2b302d"/>
+        <g stroke="#f1efe9" stroke-width="9" stroke-linecap="round" fill="none">
+          <path d="M120 70 L330 100"/><path d="M135 72 L132 132"/><path d="M330 100 L360 132"/>
+        </g>
+        <circle cx="104" cy="66" r="14" fill="#f1efe9"/>
+        <rect x="86" y="132" width="44" height="8" rx="3" fill="#1fbf6a"/>
+        <path d="M108 128 L108 88" stroke="#1fbf6a" stroke-width="2" stroke-dasharray="4 5"/>
+        <text x="142" y="128" fill="#a3a8a4" font-size="13" font-family="Barlow">Handy flach unter dem Gesicht, Display nach oben</text>
+      </svg>
+      <ol>
+        <li>Handy flach unter dein Gesicht oder deine Brust legen, Display und Frontkamera nach oben.</li>
+        <li>Die App zählt, wie nah du der Kamera kommst. Je tiefer du gehst, desto größer wirst du im Bild.</li>
+        <li>„Start“ drücken, in Position gehen, nach dem Countdown loslegen. Am Anfang einmal „Kalibrieren“ macht es am genauesten.</li>
+      </ol>
+      </div>
+      <div id="introSide" hidden>
+      <svg viewBox="0 0 420 170" aria-hidden="true">
+        <rect x="0" y="140" width="420" height="10" rx="3" fill="#2b302d"/>
+        <rect x="70" y="128" width="300" height="12" rx="3" fill="#ff5a1f" opacity=".85"/>
+        <g stroke="#f1efe9" stroke-width="9" stroke-linecap="round" fill="none">
+          <path d="M120 104 L330 118"/><path d="M135 104 L140 130"/><path d="M330 118 L360 132"/>
+        </g>
+        <circle cx="104" cy="96" r="14" fill="#f1efe9"/>
+        <g fill="#1fbf6a"><rect x="12" y="86" width="22" height="40" rx="4"/><rect x="16" y="91" width="14" height="26" rx="2" fill="#0c0e0d"/><rect x="8" y="124" width="30" height="16" rx="3" fill="#3a403c"/></g>
+        <path d="M44 100 C70 90 80 92 96 95" stroke="#1fbf6a" stroke-width="2" stroke-dasharray="4 5" fill="none"/>
+        <text x="12" y="76" fill="#a3a8a4" font-size="13" font-family="Barlow">Handy</text>
+        <text x="178" y="166" fill="#a3a8a4" font-size="13" font-family="Barlow">ca. 1,5–2,5 m seitlich oder vor dir</text>
+      </svg>
+      <ol>
+        <li>Handy hochkant oder quer auf den Boden stellen, am besten seitlich von dir.</li>
+        <li>Schultern, Ellbogen und Handgelenke müssen gut sichtbar sein, ideal ist der ganze Körper.</li>
+        <li>„Start“ drücken, 3 Sekunden Countdown, dann loslegen. Ein Ton bestätigt jede gezählte Wiederholung.</li>
+      </ol>
+      </div>
+    </div>
+    <div class="cdown" id="cdown" hidden></div>
+  </div>
+
+  <div class="panel">
+    <div id="err" class="err" hidden></div>
+    <div class="row">
+      <button id="go">Start</button>
+      <button id="reset" title="Zähler auf 0">Zurücksetzen</button>
+    </div>
+    <div class="row">
+      <span class="lbl">Handy</span>
+      <div class="seg" id="mode">
+        <button data-v="floor" aria-pressed="true">Liegt unter mir</button>
+        <button data-v="side" aria-pressed="false">Steht daneben</button>
+      </div>
+    </div>
+    <div class="row">
+      <span class="lbl">Tiefe</span>
+      <div class="seg" id="depth">
+        <button data-v="easy" aria-pressed="false">Locker</button>
+        <button data-v="normal" aria-pressed="true">Normal</button>
+        <button data-v="strict" aria-pressed="false">Streng</button>
+      </div>
+      <button id="calib" title="2 saubere Wiederholungen machen, die App stellt sich darauf ein">Kalibrieren</button>
+    </div>
+    <div class="row">
+      <button class="tog" id="snd" aria-pressed="true">Ton</button>
+      <button class="tog" id="voice" aria-pressed="false">Zahl ansagen</button>
+      <button id="flip">Kamera wechseln</button>
+    </div>
+    <div class="hist" id="hist"></div>
+    <details>
+      <summary>Mehr Einstellungen</summary>
+      <div class="row" style="margin-top:8px">
+        <label class="lbl" for="model">Genauigkeit</label>
+        <select id="model">
+          <option value="1" selected>Hoch (empfohlen)</option>
+          <option value="2">Maximal (langsamer)</option>
+          <option value="0">Schnell (ältere Handys)</option>
+        </select>
+        <button class="tog" id="plank" aria-pressed="false" title="Zählt nur, wenn Schultern und Hüfte ungefähr waagerecht sind. Nur bei seitlicher Kamera sinnvoll.">Körperhaltung prüfen</button>
+      </div>
+      <p class="note">Liegt das Handy unter dir, zählt die App über deine Größe im Bild (Schulterbreite, Kopf) und die Abdunklung, wenn du ganz nah bist. Steht es daneben, über Ellbogenwinkel und Schulterhöhe. Bei „zu flach“ war die Bewegung zu kurz für die gewählte Tiefe. Alles läuft auf deinem Gerät, kein Bild wird hochgeladen.</p>
+    </details>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
+<script>
+{
+const MP_BASE = window.MP_BASE || 'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/';
+const $ = id => document.getElementById(id);
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+/* ---------- Rep counter: pure logic, fed one sample per frame ---------- */
+const DEPTHS = { side: { easy: 0.17, normal: 0.25, strict: 0.36 }, floor: { easy: 0.25, normal: 0.33, strict: 0.45 } };
+let DEPTH = DEPTHS.side;
+function createCounter() {
+  const c = { reps: 0, state: 'up', peak: null, bottom: null, tDown: 0, tUp: 0, depthReq: DEPTH.normal, partial: false, lastRep: -1e9 };
+  c.reset = () => { c.reps = 0; c.state = 'up'; c.peak = null; c.bottom = null; c.partial = false; };
+  // x: 1 = arms extended (top), ~0.3 = chest near floor. t in seconds. Returns 'rep' | 'shallow' | null
+  c.update = (x, t) => {
+    if (c.peak == null) { c.peak = x; c.tUp = t; return null; }
+    const d = c.depthReq;
+    if (c.state === 'up') {
+      if (x > c.peak) { c.peak = x; c.tUp = t; c.partial = false; c.pmin = x; }
+      c.pmin = Math.min(c.pmin ?? x, x);
+      if (x < c.peak - d) { c.state = 'down'; c.bottom = x; c.tDown = t; c.partial = false; return null; }
+      // partial dip: went at least 45% of the required depth, came back up without reaching it
+      if (c.peak - c.pmin > d * 0.45) c.partial = true;
+      if (c.partial && x > c.pmin + d * 0.35) { c.partial = false; const shallow = c.peak - c.pmin; c.peak = x; c.pmin = x; if (shallow > 0.06) return 'shallow'; }
+      // let the top reference slowly follow the body (people shift position between reps)
+      if (t - c.tUp > 1.5 && c.peak - x < d * 0.4) { c.peak -= (c.peak - x) * 0.02; }
+      return null;
+    }
+    // state down
+    if (x < c.bottom) c.bottom = x;
+    if (x > c.bottom + d * 0.8 && x > c.peak - d * 0.55) {
+      const ok = t - c.tDown > 0.12 && t - c.lastRep > 0.35;
+      c.state = 'up'; c.peak = x; c.pmin = x; c.tUp = t; c.partial = false;
+      if (ok) { c.reps++; c.lastRep = t; return 'rep'; }
+    }
+    return null;
+  };
+  return c;
+}
+window.__createCounter = createCounter;
+
+/* ---------- Pose geometry -> one signal ---------- */
+const SIDES = [[11, 13, 15, 23], [12, 14, 16, 24]];
+let armRef = 0, xs = null;
+function signal(lm, W, H, visMin) {
+  let wsum = 0, ang = 0, gapN = 0, armNow = 0, hipAng = null, used = 0;
+  const P = i => ({ x: lm[i].x * W, y: lm[i].y * H, v: lm[i].visibility ?? 1 });
+  const sides = SIDES.map(([s, e, w, h]) => ({ S: P(s), E: P(e), Wr: P(w), Hp: P(h) }))
+    .map(o => ({ ...o, v: Math.min(o.S.v, o.E.v, o.Wr.v) }));
+  const best = Math.max(sides[0].v, sides[1].v);
+  for (const o of sides) {
+    if (o.v < visMin || o.v < best - 0.35) continue;
+    const a = Math.hypot(o.S.x - o.E.x, o.S.y - o.E.y), b = Math.hypot(o.Wr.x - o.E.x, o.Wr.y - o.E.y);
+    const dot = (o.S.x - o.E.x) * (o.Wr.x - o.E.x) + (o.S.y - o.E.y) * (o.Wr.y - o.E.y);
+    const th = Math.acos(Math.max(-1, Math.min(1, dot / (a * b + 1e-6)))) * 180 / Math.PI;
+    const wgt = o.v;
+    ang += th * wgt; armNow += (a + b) * wgt; gapN += (o.Wr.y - o.S.y) * wgt; wsum += wgt; used++;
+    if (o.Hp.v > 0.5) { const dx = Math.abs(o.Hp.x - o.S.x), dy = Math.abs(o.Hp.y - o.S.y); hipAng = Math.atan2(dy, dx) * 180 / Math.PI; }
+  }
+  if (!used) return null;
+  ang /= wsum; armNow /= wsum; const gap = gapN / wsum;
+  armRef = Math.max(armNow, armRef * 0.997);
+  const angN = Math.max(0, Math.min(1.1, (ang - 60) / 110));
+  const gN = Math.max(0, Math.min(1.1, gap / (armRef + 1e-6)));
+  return { x: 0.5 * angN + 0.5 * gN, ang, hipAng };
+}
+
+/* ---------- Floor mode: phone flat under the chest, camera up ---------- */
+const lumCv = document.createElement('canvas'); lumCv.width = 32; lumCv.height = 24;
+const lctx = lumCv.getContext('2d', { willReadFrequently: true });
+let sizeRefs = {}, lumTop = null, lastFloor = { x: 1, t: -9 };
+function luminance(src) {
+  try { lctx.drawImage(src, 0, 0, 32, 24); const d = lctx.getImageData(0, 0, 32, 24).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; return a / (d.length / 4); } catch (e) { return null; }
+}
+function floorSignal(lm, W, H, t, src) {
+  const L = luminance(src);
+  if (L != null) lumTop = lumTop == null ? L : Math.max(L, lumTop - (lumTop - L) * 0.004);
+  const parts = [];
+  if (lm) {
+    const ok = i => (lm[i].visibility ?? 1) > 0.5, dist = (i, j) => Math.hypot((lm[i].x - lm[j].x) * W, (lm[i].y - lm[j].y) * H);
+    if (ok(11) && ok(12)) parts.push(['sh', dist(11, 12)]);
+    if (ok(7) && ok(8)) parts.push(['ear', dist(7, 8)]);
+    if (ok(2) && ok(5)) parts.push(['eye', dist(2, 5)]);
+  }
+  let xsum = 0, n = 0;
+  for (const [k, size] of parts) {
+    if (!(size > 4)) continue;
+    const r = sizeRefs[k]; sizeRefs[k] = r == null ? size : Math.min(size, r + (size - r) * 0.002);
+    xsum += Math.min(1.1, sizeRefs[k] / size); n++;
+  }
+  const dark = L != null && lumTop ? L / lumTop : 1;
+  if (n) { const x = xsum / n; lastFloor = { x, t }; return { x, hipAng: null }; }
+  // Lost the body: if you were already coming close or the image went dark, you are at the bottom
+  if ((t - lastFloor.t < 3 && lastFloor.x < 0.85) || dark < 0.7) return { x: Math.min(lastFloor.x, 0.3), hipAng: null, lost: true };
+  return null;
+}
+
+/* ---------- UI state ---------- */
+const counter = createCounter();
+let mode = store.get('pu.mode', 'floor');
+DEPTH = DEPTHS[mode];
+let depthKey = store.get('pu.depth', 'normal');
+let calibDepth = store.get('pu.calib.' + mode, null);
+let sound = store.get('pu.sound', true), voice = store.get('pu.voice', false), plank = store.get('pu.plank', false);
+let facing = store.get('pu.facing', 'user');
+let running = false, stream = null, pose = null, ac = null, setStart = 0, raf = 0, lastSeen = 0, calib = null, busy = false;
+const cv = $('cv'), ctx = cv.getContext('2d');
+const video = document.createElement('video'); video.playsInline = true; video.muted = true; video.setAttribute('playsinline', '');
+
+function applyDepth() {
+  counter.depthReq = depthKey === 'calib' && calibDepth ? calibDepth : DEPTH[depthKey] || DEPTH.normal;
+  document.querySelectorAll('#depth button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === depthKey)));
+  $('calib').setAttribute('aria-pressed', String(depthKey === 'calib'));
+  $('calib').classList.toggle('tog', true);
+}
+function applyMode() {
+  DEPTH = DEPTHS[mode]; calibDepth = store.get('pu.calib.' + mode, null);
+  if (depthKey === 'calib' && !calibDepth) depthKey = 'normal';
+  document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === mode)));
+  $('introFloor').hidden = mode !== 'floor'; $('introSide').hidden = mode !== 'side';
+  $('plank').hidden = mode === 'floor';
+  sizeRefs = {}; lumTop = null; armRef = 0; xs = null; counter.peak = null;
+  applyDepth();
+}
+function setTog(id, v) { $(id).setAttribute('aria-pressed', String(v)); }
+setTog('snd', sound); setTog('voice', voice); setTog('plank', plank); applyMode();
+
+function chips(list) {
+  const el = $('status'); el.textContent = '';
+  for (const [txt, cls] of list) { const s = document.createElement('span'); s.className = 'chip ' + (cls || ''); s.textContent = txt; el.appendChild(s); }
+}
+function showErr(msg) { $('err').hidden = !msg; $('err').textContent = msg || ''; }
+
+/* ---------- History ---------- */
+function dayKey(d = new Date()) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function renderHist() {
+  const h = store.get('pu.hist', []);
+  const today = h.filter(s => s.d === dayKey());
+  $('todayN').textContent = String(today.reduce((a, s) => a + s.n, 0) + (running ? counter.reps : 0));
+  const el = $('hist'); el.textContent = '';
+  if (!today.length) { const s = document.createElement('span'); s.textContent = 'Noch kein Satz heute.'; el.appendChild(s); return; }
+  today.slice(-6).forEach((s, i, arr) => { const sp = document.createElement('span'); sp.textContent = 'Satz ' + (today.length - arr.length + i + 1) + ': ' + s.n; el.appendChild(sp); });
+}
+function saveSet() {
+  if (counter.reps < 1) return;
+  const h = store.get('pu.hist', []); h.push({ d: dayKey(), n: counter.reps, s: Math.round((performance.now() - setStart) / 1000) });
+  store.set('pu.hist', h.slice(-200));
+}
+
+/* ---------- Feedback ---------- */
+function tone(freq, dur, type = 'sine', vol = 0.25) {
+  if (!sound || !ac) return;
+  try { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + dur); } catch (e) {}
+}
+function say(n) { if (!voice) return; try { const u = new SpeechSynthesisUtterance(String(n)); u.lang = 'de-DE'; u.rate = 1.3; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
+function flash(cls) { const c = $('count'); c.classList.remove('pop', 'miss'); void c.offsetWidth; c.classList.add(cls); setTimeout(() => c.classList.remove(cls), 450); }
+function onRep() {
+  $('count').textContent = String(counter.reps); flash('pop');
+  if (counter.reps % 10 === 0) { tone(880, 0.12); setTimeout(() => tone(1320, 0.22), 130); } else tone(1046, 0.13);
+  try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
+  say(counter.reps); renderHist();
+}
+let shallowMsgUntil = 0;
+function onShallow() { flash('miss'); tone(220, 0.18, 'square', 0.12); shallowMsgUntil = performance.now() + 1500; }
+
+/* ---------- Drawing ---------- */
+const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [24, 26], [25, 27], [26, 28]];
+function draw(lm) {
+  const W = cv.width, H = cv.height;
+  ctx.drawImage(video, 0, 0, W, H);
+  if (!lm) return;
+  ctx.lineCap = 'round'; ctx.lineWidth = Math.max(3, W / 160);
+  for (const [a, b] of BONES) {
+    const p = lm[a], q = lm[b]; if ((p.visibility ?? 1) < 0.4 || (q.visibility ?? 1) < 0.4) continue;
+    const arm = [13, 14, 15, 16].includes(a) || [13, 14, 15, 16].includes(b);
+    ctx.strokeStyle = arm ? (counter.state === 'down' ? '#1fbf6a' : '#ff5a1f') : 'rgba(255,255,255,.75)';
+    ctx.beginPath(); ctx.moveTo(p.x * W, p.y * H); ctx.lineTo(q.x * W, q.y * H); ctx.stroke();
+  }
+  ctx.fillStyle = '#fff';
+  for (const i of [11, 12, 13, 14, 15, 16, 23, 24]) { const p = lm[i]; if ((p.visibility ?? 1) < 0.4) continue; ctx.beginPath(); ctx.arc(p.x * W, p.y * H, ctx.lineWidth * 1.1, 0, 7); ctx.fill(); }
+}
+function gauge(x) {
+  const g = $('gauge'); g.hidden = false;
+  const top = counter.peak ?? 1, need = top - counter.depthReq;
+  const lo = Math.min(0.15, need - 0.1), hi = Math.max(1.05, top + 0.05), f = v => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+  $('gfill').style.height = (f(x) * 100).toFixed(1) + '%';
+  $('gtop').style.bottom = (f(top) * 100).toFixed(1) + '%';
+  $('gbot').style.bottom = (f(need) * 100).toFixed(1) + '%';
+  g.classList.toggle('down', counter.state === 'down');
+  const gb = g.getBoundingClientRect(), sb = $('stage').getBoundingClientRect(), l = $('glabDown');
+  l.hidden = false; l.style.top = (gb.bottom - sb.top - f(need) * gb.height) + 'px';
+}
+
+/* ---------- Pose pipeline ---------- */
+let latest = null;
+function onResults(r) { latest = r.poseLandmarks || null; }
+async function initPose() {
+  if (pose) return;
+  if (typeof Pose === 'undefined') throw new Error('Die Bewegungserkennung konnte nicht geladen werden. Prüfe die Internetverbindung und lade die Seite neu.');
+  pose = new Pose({ locateFile: f => MP_BASE + f });
+  pose.setOptions({ modelComplexity: +$('model').value, smoothLandmarks: true, enableSegmentation: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+  pose.onResults(onResults);
+  await pose.initialize();
+}
+async function startCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser erlaubt hier keinen Kamerazugriff. Öffne die Seite in Chrome oder Safari.');
+  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  video.srcObject = stream; await video.play();
+  cv.classList.toggle('mirror', facing === 'user');
+}
+async function loop() {
+  if (!running) return;
+  if (video.readyState >= 2 && !busy) {
+    if (cv.width !== video.videoWidth) { cv.width = video.videoWidth; cv.height = video.videoHeight; }
+    busy = true;
+    try { await pose.send({ image: video }); } catch (e) { console.warn(e); }
+    busy = false;
+    frame(latest, performance.now() / 1000);
+  }
+  raf = requestAnimationFrame(loop);
+}
+function frame(lm, t) {
+  draw(lm);
+  const msgs = [];
+  const sig = mode === 'floor' ? floorSignal(lm, cv.width, cv.height, t, video) : lm ? signal(lm, cv.width, cv.height, 0.5) : null;
+  if (!sig) {
+    if (t - lastSeen > 0.6) msgs.push([mode === 'floor' ? 'Geh über das Handy, Kopf und Schultern ins Bild' : lm ? 'Arme nicht gut sichtbar' : 'Keine Person erkannt', 'warn']);
+  } else {
+    lastSeen = t;
+    xs = xs == null ? sig.x : xs + (sig.x - xs) * 0.55;
+    const plankOk = !plank || sig.hipAng == null || sig.hipAng < 40;
+    if (calib) {
+      calib.v.push(xs);
+    } else if (!$('cdown').hidden) {
+      counter.peak = null;
+    } else if (plankOk) {
+      const ev = counter.update(xs, t);
+      if (ev === 'rep') onRep(); else if (ev === 'shallow') onShallow();
+    } else msgs.push(['Körper nicht waagerecht', 'warn']);
+    gauge(xs);
+  }
+  if (calib) msgs.unshift(['Kalibrierung: mach jetzt 2 saubere Liegestütze · ' + Math.max(0, Math.ceil(calib.end - t)) + ' s', 'good']);
+  if (calib && t > calib.end) finishCalib();
+  if (performance.now() < shallowMsgUntil) msgs.unshift(['Zu flach, nicht gezählt', 'warn']);
+  if (!msgs.length && sig) msgs.push([counter.state === 'down' ? 'Unten, jetzt hochdrücken' : 'Bereit', '']);
+  chips(msgs);
+}
+function finishCalib() {
+  const v = calib.v.slice().sort((a, b) => a - b); calib = null;
+  if (v.length < 20) { chips([['Kalibrierung fehlgeschlagen: zu wenig erkannt', 'warn']]); return; }
+  const amp = v[Math.floor(v.length * 0.95)] - v[Math.floor(v.length * 0.05)];
+  if (amp < 0.15) { showErr('Kalibrierung: kaum Bewegung erkannt. Stell das Handy so, dass Arme und Schultern gut zu sehen sind, und versuch es nochmal.'); return; }
+  calibDepth = Math.max(0.12, Math.min(0.5, amp * 0.6)); store.set('pu.calib.' + mode, calibDepth);
+  depthKey = 'calib'; store.set('pu.depth', depthKey); applyDepth(); counter.peak = null;
+  showErr('');
+}
+
+async function start() {
+  showErr('');
+  try {
+    if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+    ac && ac.resume && ac.resume();
+    $('go').textContent = 'Lädt …'; $('go').disabled = true;
+    await startCamera();
+    await initPose();
+  } catch (e) {
+    $('go').textContent = 'Start'; $('go').disabled = false;
+    const n = e && e.name;
+    showErr(n === 'NotAllowedError' ? 'Kein Kamerazugriff. Erlaube die Kamera für diese Seite und drück nochmal auf Start.' : n === 'NotFoundError' ? 'Keine Kamera gefunden.' : (e && e.message) || 'Start fehlgeschlagen.');
+    return;
+  }
+  try { navigator.wakeLock && (window.__wl = await navigator.wakeLock.request('screen')); } catch (e) {}
+  $('intro').hidden = true; running = true; $('go').disabled = false; $('go').textContent = 'Satz beenden'; $('go').classList.add('stop');
+  counter.reset(); xs = null; $('count').textContent = '0'; setStart = performance.now();
+  loop();
+  countdown(3);
+}
+function countdown(n) {
+  const el = $('cdown'); el.hidden = false; el.textContent = String(n); tone(660, 0.1);
+  if (n > 1) setTimeout(() => countdown(n - 1), 1000); else setTimeout(() => { el.hidden = true; counter.peak = null; tone(990, 0.2); }, 1000);
+}
+function stop() {
+  running = false; cancelAnimationFrame(raf); saveSet();
+  if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
+  try { window.__wl && window.__wl.release(); } catch (e) {}
+  $('go').textContent = 'Start'; $('go').classList.remove('stop'); $('gauge').hidden = true; $('glabDown').hidden = true;
+  chips(counter.reps ? [['Satz gespeichert: ' + counter.reps + ' Wiederholungen', 'good']] : []);
+  renderHist();
+}
+
+$('go').onclick = () => running ? stop() : start();
+$('reset').onclick = () => { counter.reset(); xs = null; $('count').textContent = '0'; renderHist(); };
+$('depth').onclick = e => { const b = e.target.closest('button'); if (!b) return; depthKey = b.dataset.v; store.set('pu.depth', depthKey); applyDepth(); };
+$('calib').onclick = () => {
+  if (!running) { showErr('Erst auf Start drücken, dann kalibrieren.'); return; }
+  showErr(''); calib = { v: [], end: performance.now() / 1000 + 8 }; tone(660, 0.1);
+};
+$('mode').onclick = async e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.v === mode) return;
+  mode = b.dataset.v; store.set('pu.mode', mode); applyMode();
+  if (mode === 'floor' && facing !== 'user') { facing = 'user'; store.set('pu.facing', facing); if (running) { try { await startCamera(); } catch (err) {} } }
+};
+$('snd').onclick = () => { sound = !sound; store.set('pu.sound', sound); setTog('snd', sound); };
+$('voice').onclick = () => { voice = !voice; store.set('pu.voice', voice); setTog('voice', voice); if (voice) say('Ok'); };
+$('plank').onclick = () => { plank = !plank; store.set('pu.plank', plank); setTog('plank', plank); };
+$('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; store.set('pu.facing', facing); if (running) { try { await startCamera(); } catch (e) { showErr('Kamera konnte nicht gewechselt werden.'); } } };
+$('model').onchange = () => { if (pose) pose.setOptions({ modelComplexity: +$('model').value }); };
+document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && running && window.__wl) { try { window.__wl = await navigator.wakeLock.request('screen'); } catch (e) {} } });
+renderHist();
+}
+</script>
+
+</body>
+</html>
