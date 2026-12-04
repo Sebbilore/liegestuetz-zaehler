@@ -170,6 +170,11 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
     <div class="hist" id="hist"></div>
     <details>
       <summary>Mehr Einstellungen</summary>
+      <div class="row" style="margin:8px 0">
+        <button id="exp">Sätze sichern</button>
+        <button id="imp">Sätze laden</button>
+        <input type="file" id="impf" accept="application/json,.json" hidden>
+      </div>
       <p class="note" style="margin:8px 0 4px">Letzte 7 Tage (Wiederholungen)</p>
     <div class="week" style="margin-bottom:10px" id="week" aria-label="Letzte 7 Tage"></div>
       <div class="row" style="margin-top:8px">
@@ -516,6 +521,22 @@ $('mode').onclick = async e => {
 };
 $('goal').onchange = () => { goal = Math.max(0, Math.min(999, +$('goal').value || 0)); store.set('pu.goal', goal); goalHit = false; renderHist(); };
 $('goal').value = goal;
+$('exp').onclick = () => {
+  const data = JSON.stringify({ app: 'liegestuetz', v: 1, hist: store.get('pu.hist', []) }, null, 1);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = 'liegestuetze-' + dayKey() + '.json'; document.body.appendChild(a); a.click(); a.remove();
+  showErr('');
+};
+$('imp').onclick = () => $('impf').click();
+$('impf').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()); if (!j || j.app !== 'liegestuetz' || !Array.isArray(j.hist)) throw 0;
+    const cur = store.get('pu.hist', []), key = x => x.d + '|' + x.n + '|' + x.s;
+    const seen = new Set(cur.map(key)), add = j.hist.filter(x => { if (!x || typeof x.d !== 'string' || !Number.isFinite(x.n) || seen.has(key(x))) return false; seen.add(key(x)); return true; });
+    store.set('pu.hist', cur.concat(add).slice(-400)); renderHist(); showErr('');
+    chips([[add.length + ' Sätze geladen', 'good']]);
+  } catch (err) { showErr('Diese Datei ist keine gültige Sicherung.'); }
+};
 $('snd').onclick = () => { sound = !sound; store.set('pu.sound', sound); setTog('snd', sound); };
 $('voice').onclick = () => { voice = !voice; store.set('pu.voice', voice); setTog('voice', voice); if (voice) say('Ok'); };
 $('plank').onclick = () => { plank = !plank; store.set('pu.plank', plank); setTog('plank', plank); };
