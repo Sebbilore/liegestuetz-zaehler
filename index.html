@@ -30,8 +30,9 @@ h1{font:800 clamp(24px,4vw,34px)/1.05 "Barlow Condensed",sans-serif;letter-spaci
 .today{color:var(--mute);font-size:14px;white-space:nowrap}
 .today b{color:var(--ink)}
 .stage{position:relative;background:var(--stage);border-radius:14px;overflow:hidden}
-#cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#cv.mirror{transform:scaleX(-1)}
+#vid,#cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#vid{background:var(--stage)}
+.mirror{transform:scaleX(-1)}
 .count{position:absolute;left:14px;top:6px;font:800 clamp(96px,22vw,200px)/1 "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.55);font-variant-numeric:tabular-nums;transition:color .15s}
 .count.pop{color:var(--ok)}
 .count.miss{color:var(--bad)}
@@ -84,10 +85,11 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span style="opacity:.6">· v6</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v7</span></div>
   </header>
 
   <div class="stage" id="stage">
+    <video id="vid" class="mirror" playsinline muted autoplay></video>
     <canvas id="cv" class="mirror"></canvas>
     <div class="count" id="count">0</div>
     <div class="gauge" id="gauge" hidden><i id="gfill" style="height:100%"></i><b id="gtop"></b><b id="gbot"></b></div>
@@ -198,8 +200,8 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
       <div class="row" style="margin-top:8px">
         <label class="lbl" for="model">Genauigkeit</label>
         <select id="model">
-          <option value="1" selected>Hoch (empfohlen)</option>
-          <option value="0">Schnell (ältere Handys)</option>
+          <option value="0">Schnell (empfohlen)</option>
+          <option value="1">Genauer, aber langsamer</option>
         </select>
         <button class="tog" id="plank" aria-pressed="false" title="Zählt nur, wenn Schultern und Hüfte ungefähr waagerecht sind. Nur bei seitlicher Kamera sinnvoll.">Körperhaltung prüfen</button>
       </div>
@@ -216,33 +218,53 @@ const MP_BASE = 'mp/';
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
-/* ---------- Rep counter: pure logic, fed one sample per frame ---------- */
+/* ---------- Rep counter: pure logic ---------- */
 const DEPTHS = { side: { easy: 0.17, normal: 0.25, strict: 0.36 }, floor: { easy: 0.25, normal: 0.33, strict: 0.45 } };
 let DEPTH = DEPTHS.side;
+// Adaptive low-pass (One Euro): smooths jitter at rest, follows fast movement almost without lag. Time-based, so frame rate does not matter.
+function oneEuro(minCut = 3.5, beta = 1.5, dCut = 3) {
+  let xp = null, dxp = 0, tp = 0;
+  const al = (fc, dt) => { const r = 2 * Math.PI * fc * dt; return r / (r + 1); };
+  const f = (x, t) => {
+    if (xp == null) { xp = x; tp = t; return x; }
+    const dt = Math.max(1e-3, t - tp); tp = t;
+    dxp += al(dCut, dt) * ((x - xp) / dt - dxp);
+    xp += al(minCut + beta * Math.abs(dxp), dt) * (x - xp);
+    return xp;
+  };
+  f.reset = () => { xp = null; dxp = 0; tp = 0; };
+  return f;
+}
 function createCounter() {
-  const c = { reps: 0, state: 'up', peak: null, bottom: null, tDown: 0, tUp: 0, depthReq: DEPTH.normal, partial: false, lastRep: -1e9 };
-  c.reset = () => { c.reps = 0; c.state = 'up'; c.peak = null; c.bottom = null; c.partial = false; };
-  // x: 1 = arms extended (top), ~0.3 = chest near floor. t in seconds. Returns 'rep' | 'shallow' | null
+  const c = { reps: 0, state: 'up', peak: null, low: null, bottom: null, tDown: 0, tUp: 0, tLast: 0, depthReq: DEPTH.normal, lastRep: -1e9 };
+  c.reset = () => { c.reps = 0; c.state = 'up'; c.peak = null; c.low = null; c.bottom = null; };
+  // x: 1 = arms extended (top), lower = chest closer to the floor. t in seconds.
+  // Returns 'rep' | 'shallow' | null. A rep counts as soon as the way back up has clearly begun after a deep enough bottom.
   c.update = (x, t) => {
-    if (c.peak == null) { c.peak = x; c.tUp = t; return null; }
+    const dt = c.tLast ? Math.min(0.5, t - c.tLast) : 0; c.tLast = t;
+    if (c.peak == null) { c.peak = x; c.low = x; c.tUp = t; return null; }
     const d = c.depthReq;
     if (c.state === 'up') {
-      if (x > c.peak) { c.peak = x; c.tUp = t; c.partial = false; c.pmin = x; }
-      c.pmin = Math.min(c.pmin ?? x, x);
-      if (x < c.peak - d) { c.state = 'down'; c.bottom = x; c.tDown = t; c.partial = false; return null; }
-      // partial dip: went at least 45% of the required depth, came back up without reaching it
-      if (c.peak - c.pmin > d * 0.45) c.partial = true;
-      if (c.partial && x > c.pmin + d * 0.35) { c.partial = false; const shallow = c.peak - c.pmin; c.peak = x; c.pmin = x; if (shallow > 0.06) return 'shallow'; }
-      // let the top reference slowly follow the body (people shift position between reps)
-      if (t - c.tUp > 1.5 && c.peak - x < d * 0.4) { c.peak -= (c.peak - x) * 0.02; }
+      if (x >= c.peak) { c.peak = x; c.low = x; c.tUp = t; }
+      else {
+        if (x < c.low) c.low = x;
+        // the top reference slowly follows the body when you rest near the top (not when you are going down)
+        if (t - c.tUp > 1.5 && c.peak - x < d * 0.4) c.peak -= (c.peak - x) * Math.min(1, 0.6 * dt);
+      }
+      // fast reps look shallower to the camera (blur, model lag), so the required depth shrinks up to 25% with speed
+      const v = (c.peak - x) / Math.max(0.05, t - c.tUp), dEff = d * (1 - 0.25 * Math.max(0, Math.min(1, (v - 0.8) / 1.2)));
+      if (x < c.peak - dEff) { c.state = 'down'; c.bottom = x; c.tDown = c.tUp; return null; }
+      // partial dip: went down at least half the required depth, then clearly came back up
+      if (c.peak - c.low > Math.max(0.07, d * 0.5) && x > c.low + Math.max(0.05, d * 0.3)) {
+        const shallow = c.peak - c.low; c.low = x; c.peak = Math.max(x, c.peak - shallow * 0.5);
+        return 'shallow';
+      }
       return null;
     }
-    // state down
     if (x < c.bottom) c.bottom = x;
-    if (x > c.bottom + d * 0.8 && x > c.peak - d * 0.55) {
-      const ok = t - c.tDown > 0.12 && t - c.lastRep > 0.35;
-      c.state = 'up'; c.peak = x; c.pmin = x; c.tUp = t; c.partial = false;
-      if (ok) { c.reps++; c.lastRep = t; return 'rep'; }
+    if (x > c.bottom + Math.max(0.07, d * 0.35)) {
+      c.state = 'up'; c.peak = x; c.low = x; c.tUp = t;
+      if (t - c.tDown > 0.12 && t - c.lastRep > 0.25) { c.reps++; c.lastRep = t; return 'rep'; }
     }
     return null;
   };
@@ -252,8 +274,9 @@ window.__createCounter = createCounter;
 
 /* ---------- Pose geometry -> one signal ---------- */
 const SIDES = [[11, 13, 15, 23], [12, 14, 16, 24]];
-let armRef = 0, xs = null;
-function signal(lm, W, H, visMin) {
+let armRef = 0, armT = 0, xs = null;
+const sigFilter = oneEuro();
+function signal(lm, W, H, visMin, t) {
   let wsum = 0, ang = 0, gapN = 0, armNow = 0, hipAng = null, used = 0;
   const P = i => ({ x: lm[i].x * W, y: lm[i].y * H, v: lm[i].visibility ?? 1 });
   const sides = SIDES.map(([s, e, w, h]) => ({ S: P(s), E: P(e), Wr: P(w), Hp: P(h) }))
@@ -270,7 +293,7 @@ function signal(lm, W, H, visMin) {
   }
   if (!used) return null;
   ang /= wsum; armNow /= wsum; const gap = gapN / wsum;
-  armRef = Math.max(armNow, armRef * 0.997);
+  armRef = Math.max(armNow, armRef * Math.exp(-0.05 * Math.min(1, t - armT))); armT = t;
   const angN = Math.max(0, Math.min(1.1, (ang - 60) / 110));
   const gN = Math.max(0, Math.min(1.1, gap / (armRef + 1e-6)));
   return { x: 0.5 * angN + 0.5 * gN, ang, hipAng };
@@ -279,12 +302,14 @@ function signal(lm, W, H, visMin) {
 /* ---------- Floor mode: phone flat under the chest, camera up ---------- */
 const lumCv = document.createElement('canvas'); lumCv.width = 32; lumCv.height = 24;
 const lctx = lumCv.getContext('2d', { willReadFrequently: true });
-let sizeRefs = {}, lumTop = null, lastFloor = { x: 1, t: -9 };
-function luminance(src) {
-  try { lctx.drawImage(src, 0, 0, 32, 24); const d = lctx.getImageData(0, 0, 32, 24).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; return a / (d.length / 4); } catch (e) { return null; }
+let sizeRefs = {}, sizeHist = {}, lumTop = null, lastFloor = { x: 1, t: -9 };
+let lumLast = 0, lumVal = null;
+function luminance(src, t) {
+  if (t - lumLast < 0.12) return lumVal; lumLast = t;
+  try { lctx.drawImage(src, 0, 0, 32, 24); const d = lctx.getImageData(0, 0, 32, 24).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; lumVal = a / (d.length / 4); return lumVal; } catch (e) { return null; }
 }
 function floorSignal(lm, W, H, t, src) {
-  const L = luminance(src);
+  const L = luminance(src, t);
   if (L != null) lumTop = lumTop == null ? L : Math.max(L, lumTop - (lumTop - L) * 0.004);
   const parts = [];
   if (lm) {
@@ -296,8 +321,9 @@ function floorSignal(lm, W, H, t, src) {
   let xsum = 0, n = 0;
   for (const [k, size] of parts) {
     if (!(size > 4)) continue;
-    const r = sizeRefs[k]; sizeRefs[k] = r == null ? size : Math.min(size, r + (size - r) * 0.002);
-    xsum += Math.min(1.1, sizeRefs[k] / size); n++;
+    const h = sizeHist[k] || (sizeHist[k] = []); h.push([t, size]); while (h.length && t - h[0][0] > 5) h.shift();
+    const ref = h.length < 8 ? size : h.map(e => e[1]).sort((a, b) => a - b)[Math.floor(h.length * 0.15)];
+    sizeRefs[k] = ref; xsum += Math.min(1.1, ref / size); n++;
   }
   const dark = L != null && lumTop ? L / lumTop : 1;
   if (n) { const x = xsum / n; lastFloor = { x, t }; return { x, hipAng: null }; }
@@ -316,7 +342,7 @@ let sound = store.get('pu.sound', true), voice = store.get('pu.voice', false), p
 let facing = store.get('pu.facing', 'user');
 let running = false, stream = null, pose = null, ac = null, setStart = 0, raf = 0, lastSeen = 0, calib = null, busy = false;
 const cv = $('cv'), ctx = cv.getContext('2d');
-const video = document.createElement('video'); video.playsInline = true; video.muted = true; video.setAttribute('playsinline', '');
+const video = $('vid'); video.muted = true;
 
 function applyDepth() {
   counter.depthReq = depthKey === 'calib' && calibDepth ? calibDepth : DEPTH[depthKey] || DEPTH.normal;
@@ -330,13 +356,15 @@ function applyMode() {
   document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === mode)));
   $('introFloor').hidden = mode !== 'floor'; $('introSide').hidden = mode !== 'side';
   $('plank').hidden = mode === 'floor';
-  sizeRefs = {}; lumTop = null; armRef = 0; xs = null; counter.peak = null;
+  sizeRefs = {}; sizeHist = {}; lumTop = null; armRef = 0; xs = null; sigFilter.reset(); counter.peak = null;
   applyDepth();
 }
 function setTog(id, v) { $(id).setAttribute('aria-pressed', String(v)); }
 setTog('snd', sound); setTog('voice', voice); setTog('plank', plank); applyMode();
 
+let chipsKey = '';
 function chips(list) {
+  const key = JSON.stringify(list); if (key === chipsKey) return; chipsKey = key;
   const el = $('status'); el.textContent = '';
   for (const [txt, cls] of list) { const s = document.createElement('span'); s.className = 'chip ' + (cls || ''); s.textContent = txt; el.appendChild(s); }
 }
@@ -431,7 +459,7 @@ function onShallow() { flash('miss'); tone(220, 0.18, 'square', 0.12); shallowMs
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [24, 26], [25, 27], [26, 28]];
 function draw(lm) {
   const W = cv.width, H = cv.height;
-  ctx.drawImage(video, 0, 0, W, H);
+  ctx.clearRect(0, 0, W, H);
   if (!lm) return;
   ctx.lineCap = 'round'; ctx.lineWidth = Math.max(3, W / 160);
   for (const [a, b] of BONES) {
@@ -454,6 +482,7 @@ function drawTrace(x, t) {
   tctx.strokeStyle = '#fff'; tctx.lineWidth = 2 * dpr; tctx.beginPath();
   tr.forEach(([tt, v], i) => { const px = (tt - (t - 8)) / 8 * W; i ? tctx.lineTo(px, Y(v)) : tctx.moveTo(px, Y(v)); }); tctx.stroke();
 }
+let gaugeRect = null, gaugeRectT = 0;
 function gauge(x) {
   const g = $('gauge'); g.hidden = false;
   const top = counter.peak ?? 1, need = top - counter.depthReq;
@@ -462,7 +491,8 @@ function gauge(x) {
   $('gtop').style.bottom = (f(top) * 100).toFixed(1) + '%';
   $('gbot').style.bottom = (f(need) * 100).toFixed(1) + '%';
   g.classList.toggle('down', counter.state === 'down');
-  const gb = g.getBoundingClientRect(), sb = $('stage').getBoundingClientRect(), l = $('glabDown');
+  const now = performance.now(); if (!gaugeRect || now - gaugeRectT > 700) { gaugeRect = [g.getBoundingClientRect(), $('stage').getBoundingClientRect()]; gaugeRectT = now; }
+  const [gb, sb] = gaugeRect, l = $('glabDown');
   l.hidden = false; l.style.top = (gb.bottom - sb.top - f(need) * gb.height) + 'px';
 }
 
@@ -473,37 +503,43 @@ async function initPose() {
   if (pose) return;
   if (typeof Pose === 'undefined') throw new Error('Die Bewegungserkennung konnte nicht geladen werden. Prüfe die Internetverbindung und lade die Seite neu.');
   pose = new Pose({ locateFile: f => MP_BASE + f });
-  pose.setOptions({ modelComplexity: +$('model').value, smoothLandmarks: true, enableSegmentation: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+  pose.setOptions({ modelComplexity: +$('model').value, smoothLandmarks: false, enableSegmentation: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.4 });
   pose.onResults(onResults);
   await pose.initialize();
 }
 async function startCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser erlaubt hier keinen Kamerazugriff. Öffne die Seite in Chrome oder Safari.');
-  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 } }, audio: false }); }
+  catch (e) { if (e && e.name === 'NotAllowedError') throw e; stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false }); }
   video.srcObject = stream; await video.play();
-  cv.classList.toggle('mirror', facing === 'user');
+  cv.classList.toggle('mirror', facing === 'user'); video.classList.toggle('mirror', facing === 'user');
 }
+let fpsN = 0, fpsT = 0;
+function nextFrame(fn) { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(fn); else raf = requestAnimationFrame(fn); }
 async function loop() {
   if (!running) return;
   if (video.readyState >= 2 && !busy) {
     if (cv.width !== video.videoWidth) { cv.width = video.videoWidth; cv.height = video.videoHeight; }
     busy = true;
+    const t = performance.now() / 1000;                 // time stamp = moment the frame is handed to the model
     try { await pose.send({ image: video }); } catch (e) { console.warn(e); }
     busy = false;
-    frame(latest, performance.now() / 1000);
+    if (!running) return;
+    frame(latest, t);
+    fpsN++; if (t - fpsT >= 1) { $('fps').textContent = Math.round(fpsN / (t - fpsT)) + ' FPS'; fpsN = 0; fpsT = t; }
   }
-  raf = requestAnimationFrame(loop);
+  nextFrame(loop);
 }
 function frame(lm, t) {
   draw(lm);
   const msgs = [];
-  const sig = mode === 'floor' ? floorSignal(lm, cv.width, cv.height, t, video) : lm ? signal(lm, cv.width, cv.height, 0.5) : null;
+  const sig = mode === 'floor' ? floorSignal(lm, cv.width, cv.height, t, video) : lm ? signal(lm, cv.width, cv.height, 0.35, t) : null;
   if (!sig) {
     if (t - lastSeen > 0.6) msgs.push([mode === 'floor' ? 'Geh über das Handy, Kopf und Schultern ins Bild' : lm ? 'Arme nicht gut sichtbar' : 'Keine Person erkannt', 'warn']);
   } else {
     lastSeen = t;
-    xs = xs == null ? sig.x : xs + (sig.x - xs) * 0.55;
+    xs = sigFilter(sig.x, t);
     const plankOk = !plank || sig.hipAng == null || sig.hipAng < 40;
     if (calib) {
       calib.v.push(xs);
@@ -547,7 +583,7 @@ async function start() {
   }
   try { navigator.wakeLock && (window.__wl = await navigator.wakeLock.request('screen')); } catch (e) {}
   $('intro').hidden = true; running = true; $('go').disabled = false; $('go').textContent = 'Satz beenden'; $('go').classList.add('stop');
-  counter.reset(); xs = null; $('count').textContent = '0'; setStart = performance.now();
+  counter.reset(); xs = null; sigFilter.reset(); sizeHist = {}; $('count').textContent = '0'; setStart = performance.now();
   loop();
   countdown(3);
 }
@@ -556,7 +592,7 @@ function countdown(n) {
   if (n > 1) setTimeout(() => countdown(n - 1), 1000); else setTimeout(() => { el.hidden = true; counter.peak = null; tone(990, 0.2); }, 1000);
 }
 function stop() {
-  running = false; cancelAnimationFrame(raf); saveSet(); syncNow();
+  running = false; cancelAnimationFrame(raf); saveSet(); syncNow(); $('fps').textContent = '';
   if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
   try { window.__wl && window.__wl.release(); } catch (e) {}
   $('go').textContent = 'Start'; $('go').classList.remove('stop'); $('gauge').hidden = true; $('glabDown').hidden = true;
@@ -621,10 +657,11 @@ $('snd').onclick = () => { sound = !sound; store.set('pu.sound', sound); setTog(
 $('voice').onclick = () => { voice = !voice; store.set('pu.voice', voice); setTog('voice', voice); if (voice) say('Ok'); };
 $('plank').onclick = () => { plank = !plank; store.set('pu.plank', plank); setTog('plank', plank); };
 $('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; store.set('pu.facing', facing); if (running) { try { await startCamera(); } catch (e) { showErr('Kamera konnte nicht gewechselt werden.'); } } };
-$('model').onchange = () => { if (pose) pose.setOptions({ modelComplexity: +$('model').value }); };
+$('model').value = String(store.get('pu.model2', 0));
+$('model').onchange = () => { store.set('pu.model2', +$('model').value); if (pose) pose.setOptions({ modelComplexity: +$('model').value }); };
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && running && window.__wl) { try { window.__wl = await navigator.wakeLock.request('screen'); } catch (e) {} } });
 renderHist();
-const APP_V = '6';
+const APP_V = '7';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
