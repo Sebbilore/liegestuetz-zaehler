@@ -84,7 +84,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span style="opacity:.6">· v3</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span style="opacity:.6">· v4</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -544,7 +544,22 @@ $('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : '
 $('model').onchange = () => { if (pose) pose.setOptions({ modelComplexity: +$('model').value }); };
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && running && window.__wl) { try { window.__wl = await navigator.wakeLock.request('screen'); } catch (e) {} } });
 renderHist();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+const APP_V = '4';
+async function hardReload() {
+  try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
+  try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
+  location.replace(location.pathname + '?v=' + Date.now());
+}
+async function checkUpdate() {
+  if (running || !location.protocol.startsWith('http')) return;
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); const j = await r.json();
+    if (j.v && j.v !== APP_V) { let n = 0; try { n = +sessionStorage.getItem('pu.reload.' + j.v) || 0; sessionStorage.setItem('pu.reload.' + j.v, n + 1); } catch (e) {} if (n < 2) hardReload(); }
+  } catch (e) {}
+}
+checkUpdate(); setInterval(checkUpdate, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
 }
 </script>
 
