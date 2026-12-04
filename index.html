@@ -84,7 +84,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span style="opacity:.6">· v5</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span style="opacity:.6">· v6</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -183,7 +183,13 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
         </div>
         <div class="row" id="syncOnRow" hidden>
           <button id="syncNow">Jetzt abgleichen</button>
+          <button id="syncPair">Anderes Gerät koppeln</button>
           <button id="syncDel">Trennen</button>
+        </div>
+        <div id="pairBox" hidden style="margin-top:10px">
+          <div id="pairQr" style="background:#fff;padding:10px;border-radius:10px;display:inline-block;line-height:0"></div>
+          <p class="note" style="margin:6px 0">Scanne diesen Code mit der Kamera-App des anderen Geräts. Er enthält deinen Token, zeig ihn niemand anderem. Verschwindet nach 60 Sekunden.</p>
+          <button id="pairCopy">Link stattdessen kopieren</button>
         </div>
         <p class="note" id="syncMsg" style="margin:6px 0 0"></p>
       </div>
@@ -203,6 +209,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 </div>
 
 <script src="mp/pose.js"></script>
+<script src="qr.js"></script>
 <script>
 {
 const MP_BASE = 'mp/';
@@ -592,6 +599,21 @@ $('syncOn').onclick = async () => {
   syncCfg = { token: t, id: null }; store.set('pu.sync', syncCfg); $('tok').value = ''; syncUi(); await syncNow(true);
 };
 $('syncNow').onclick = () => syncNow(true);
+let pairTimer = 0;
+function pairLink() { const b = btoa(JSON.stringify({ t: syncCfg.token })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); return location.origin + location.pathname + '#pair=' + b; }
+function hidePair() { clearTimeout(pairTimer); $('pairBox').hidden = true; $('pairQr').textContent = ''; $('syncPair').textContent = 'Anderes Gerät koppeln'; }
+$('syncPair').onclick = () => {
+  if (!syncCfg) return; if (!$('pairBox').hidden) { hidePair(); return; }
+  try { const q = qrcode(0, 'M'); q.addData(pairLink()); q.make(); $('pairQr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); const sv = $('pairQr').querySelector('svg'); if (sv) { sv.style.width = 'min(240px,70vw)'; sv.style.height = 'auto'; sv.style.display = 'block'; } }
+  catch (e) { setSyncMsg('QR-Code konnte nicht erstellt werden, nutze „Link kopieren“.'); }
+  $('pairBox').hidden = false; $('syncPair').textContent = 'Code ausblenden'; clearTimeout(pairTimer); pairTimer = setTimeout(hidePair, 60000);
+};
+$('pairCopy').onclick = async () => { try { await navigator.clipboard.writeText(pairLink()); setSyncMsg('Link kopiert. Auf dem anderen Gerät öffnen.'); } catch (e) { setSyncMsg('Kopieren nicht möglich, nutze den QR-Code.'); } };
+(function pairFromHash() {
+  const m = /^#pair=([A-Za-z0-9_-]+)$/.exec(location.hash); if (!m) return;
+  try { const j = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); if (j && typeof j.t === 'string' && j.t.length > 10) { syncCfg = { token: j.t, id: null }; store.set('pu.sync', syncCfg); } } catch (e) {}
+  history.replaceState(null, '', location.pathname + location.search);
+})();
 $('syncDel').onclick = () => { syncCfg = null; try { localStorage.removeItem('pu.sync'); } catch (e) {} syncUi(); setSyncMsg('Getrennt. Deine Sätze bleiben auf diesem Gerät.'); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !running) syncNow(); });
 syncUi(); if (syncCfg) setTimeout(() => syncNow(), 1200);
@@ -602,7 +624,7 @@ $('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : '
 $('model').onchange = () => { if (pose) pose.setOptions({ modelComplexity: +$('model').value }); };
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && running && window.__wl) { try { window.__wl = await navigator.wakeLock.request('screen'); } catch (e) {} } });
 renderHist();
-const APP_V = '5';
+const APP_V = '6';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
