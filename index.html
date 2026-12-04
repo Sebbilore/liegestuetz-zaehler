@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#121413">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Liegestütz-Zähler</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -62,6 +66,15 @@ button:active{transform:translateY(1px)}
 .hist span{white-space:nowrap}
 .note{font-size:13px;color:var(--mute)}
 details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
+.trace{position:absolute;left:12px;right:52px;bottom:52px;height:56px;pointer-events:none;opacity:.9}
+.goal{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.goal input{font:600 16px Barlow,sans-serif;width:72px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;flex:1 1 120px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+.week{display:flex;align-items:flex-end;gap:6px;height:54px}
+.week div{flex:1;display:grid;grid-template-rows:1fr auto;gap:2px;height:100%;text-align:center;font-size:11px;color:var(--mute)}
+.week i{align-self:end;background:var(--hot);border-radius:3px 3px 0 0;min-height:2px}
+.week .t i{background:var(--ok)}
 .err{background:var(--bad);color:#fff;padding:10px 12px;border-radius:10px;font-size:15px}
 @media(min-width:900px) and (min-aspect-ratio:4/3){.app{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}header{grid-column:1/-1}.panel{align-content:start;overflow:auto}}
 @media(prefers-reduced-motion:reduce){.count,.gauge i{transition:none}}
@@ -79,6 +92,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
     <div class="count" id="count">0</div>
     <div class="gauge" id="gauge" hidden><i id="gfill" style="height:100%"></i><b id="gtop"></b><b id="gbot"></b></div>
     <div class="glab" id="glabDown" hidden>tief genug</div>
+    <canvas class="trace" id="trace"></canvas>
     <div class="status" id="status"></div>
     <div class="intro" id="intro">
       <div id="introFloor">
@@ -148,14 +162,20 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
       <button class="tog" id="voice" aria-pressed="false">Zahl ansagen</button>
       <button id="flip">Kamera wechseln</button>
     </div>
+    <div class="goal">
+      <label class="lbl" for="goal">Tagesziel</label>
+      <input id="goal" type="number" inputmode="numeric" min="0" max="999" value="50">
+      <div class="bar" aria-hidden="true"><i id="goalbar"></i></div>
+    </div>
     <div class="hist" id="hist"></div>
     <details>
       <summary>Mehr Einstellungen</summary>
+      <p class="note" style="margin:8px 0 4px">Letzte 7 Tage (Wiederholungen)</p>
+    <div class="week" style="margin-bottom:10px" id="week" aria-label="Letzte 7 Tage"></div>
       <div class="row" style="margin-top:8px">
         <label class="lbl" for="model">Genauigkeit</label>
         <select id="model">
           <option value="1" selected>Hoch (empfohlen)</option>
-          <option value="2">Maximal (langsamer)</option>
           <option value="0">Schnell (ältere Handys)</option>
         </select>
         <button class="tog" id="plank" aria-pressed="false" title="Zählt nur, wenn Schultern und Hüfte ungefähr waagerecht sind. Nur bei seitlicher Kamera sinnvoll.">Körperhaltung prüfen</button>
@@ -165,10 +185,10 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
+<script src="mp/pose.js"></script>
 <script>
 {
-const MP_BASE = window.MP_BASE || 'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/';
+const MP_BASE = 'mp/';
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
@@ -300,10 +320,23 @@ function showErr(msg) { $('err').hidden = !msg; $('err').textContent = msg || ''
 
 /* ---------- History ---------- */
 function dayKey(d = new Date()) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+let goal = store.get('pu.goal', 50), goalHit = false;
+function weekData() {
+  const h = store.get('pu.hist', []), out = [], now = new Date();
+  for (let i = 6; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); const k = dayKey(d); out.push({ k, lab: ['So','Mo','Di','Mi','Do','Fr','Sa'][d.getDay()], n: h.filter(s => s.d === k).reduce((a, s) => a + s.n, 0) + (i === 0 && running ? counter.reps : 0), today: i === 0 }); }
+  return out;
+}
+function renderWeek() {
+  const w = weekData(), mx = Math.max(10, ...w.map(x => x.n)), el = $('week'); el.textContent = '';
+  for (const x of w) { const d = document.createElement('div'); if (x.today) d.className = 't'; const b = document.createElement('i'); b.style.height = Math.round(x.n / mx * 100) + '%'; b.title = x.n + ' Wdh.'; const l = document.createElement('span'); l.textContent = x.lab + ' ' + x.n; d.append(b, l); el.appendChild(d); }
+}
 function renderHist() {
   const h = store.get('pu.hist', []);
   const today = h.filter(s => s.d === dayKey());
-  $('todayN').textContent = String(today.reduce((a, s) => a + s.n, 0) + (running ? counter.reps : 0));
+  const tot = today.reduce((a, s) => a + s.n, 0) + (running ? counter.reps : 0);
+  $('todayN').textContent = String(tot);
+  $('goalbar').style.width = (goal > 0 ? Math.min(100, tot / goal * 100) : 0) + '%';
+  renderWeek();
   const el = $('hist'); el.textContent = '';
   if (!today.length) { const s = document.createElement('span'); s.textContent = 'Noch kein Satz heute.'; el.appendChild(s); return; }
   today.slice(-6).forEach((s, i, arr) => { const sp = document.createElement('span'); sp.textContent = 'Satz ' + (today.length - arr.length + i + 1) + ': ' + s.n; el.appendChild(sp); });
@@ -326,6 +359,8 @@ function onRep() {
   if (counter.reps % 10 === 0) { tone(880, 0.12); setTimeout(() => tone(1320, 0.22), 130); } else tone(1046, 0.13);
   try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
   say(counter.reps); renderHist();
+  const tot = Number($('todayN').textContent);
+  if (goal > 0 && tot >= goal && !goalHit) { goalHit = true; setTimeout(() => { tone(784, 0.15); setTimeout(() => tone(1046, 0.15), 160); setTimeout(() => tone(1568, 0.3), 320); say('Tagesziel geschafft'); }, 250); }
 }
 let shallowMsgUntil = 0;
 function onShallow() { flash('miss'); tone(220, 0.18, 'square', 0.12); shallowMsgUntil = performance.now() + 1500; }
@@ -345,6 +380,17 @@ function draw(lm) {
   }
   ctx.fillStyle = '#fff';
   for (const i of [11, 12, 13, 14, 15, 16, 23, 24]) { const p = lm[i]; if ((p.visibility ?? 1) < 0.4) continue; ctx.beginPath(); ctx.arc(p.x * W, p.y * H, ctx.lineWidth * 1.1, 0, 7); ctx.fill(); }
+}
+const tcv = $('trace'), tctx = tcv.getContext('2d'), tr = [];
+function drawTrace(x, t) {
+  tr.push([t, x]); while (tr.length && t - tr[0][0] > 8) tr.shift();
+  const r = tcv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (tcv.width !== Math.round(r.width * dpr)) { tcv.width = Math.round(r.width * dpr); tcv.height = Math.round(r.height * dpr); }
+  const W = tcv.width, H = tcv.height; tctx.clearRect(0, 0, W, H);
+  const top = counter.peak ?? 1, need = top - counter.depthReq, lo = Math.min(0.1, need - 0.1), hi = Math.max(1.1, top + 0.05), Y = v => H - (v - lo) / (hi - lo) * H;
+  tctx.lineWidth = 1 * dpr; tctx.setLineDash([4 * dpr, 4 * dpr]); tctx.strokeStyle = 'rgba(31,191,106,.9)'; tctx.beginPath(); tctx.moveTo(0, Y(need)); tctx.lineTo(W, Y(need)); tctx.stroke(); tctx.setLineDash([]);
+  tctx.strokeStyle = '#fff'; tctx.lineWidth = 2 * dpr; tctx.beginPath();
+  tr.forEach(([tt, v], i) => { const px = (tt - (t - 8)) / 8 * W; i ? tctx.lineTo(px, Y(v)) : tctx.moveTo(px, Y(v)); }); tctx.stroke();
 }
 function gauge(x) {
   const g = $('gauge'); g.hidden = false;
@@ -405,7 +451,7 @@ function frame(lm, t) {
       const ev = counter.update(xs, t);
       if (ev === 'rep') onRep(); else if (ev === 'shallow') onShallow();
     } else msgs.push(['Körper nicht waagerecht', 'warn']);
-    gauge(xs);
+    gauge(xs); drawTrace(xs, t);
   }
   if (calib) msgs.unshift(['Kalibrierung: mach jetzt 2 saubere Liegestütze · ' + Math.max(0, Math.ceil(calib.end - t)) + ' s', 'good']);
   if (calib && t > calib.end) finishCalib();
@@ -468,6 +514,8 @@ $('mode').onclick = async e => {
   mode = b.dataset.v; store.set('pu.mode', mode); applyMode();
   if (mode === 'floor' && facing !== 'user') { facing = 'user'; store.set('pu.facing', facing); if (running) { try { await startCamera(); } catch (err) {} } }
 };
+$('goal').onchange = () => { goal = Math.max(0, Math.min(999, +$('goal').value || 0)); store.set('pu.goal', goal); goalHit = false; renderHist(); };
+$('goal').value = goal;
 $('snd').onclick = () => { sound = !sound; store.set('pu.sound', sound); setTog('snd', sound); };
 $('voice').onclick = () => { voice = !voice; store.set('pu.voice', voice); setTog('voice', voice); if (voice) say('Ok'); };
 $('plank').onclick = () => { plank = !plank; store.set('pu.plank', plank); setTog('plank', plank); };
@@ -475,6 +523,7 @@ $('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : '
 $('model').onchange = () => { if (pose) pose.setOptions({ modelComplexity: +$('model').value }); };
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && running && window.__wl) { try { window.__wl = await navigator.wakeLock.request('screen'); } catch (e) {} } });
 renderHist();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
 
