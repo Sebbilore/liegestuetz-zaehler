@@ -88,7 +88,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v10</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v11</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -270,8 +270,8 @@ function oneEuro(minCut = 3.5, beta = 1.5, dCut = 3) {
   return f;
 }
 function createCounter() {
-  const c = { reps: 0, state: 'up', peak: null, low: null, bottom: null, tDown: 0, tUp: 0, tLast: 0, depthReq: DEPTH.normal, lastRep: -1e9 };
-  c.reset = () => { c.reps = 0; c.state = 'up'; c.peak = null; c.low = null; c.bottom = null; };
+  const c = { reps: 0, state: 'up', peak: null, low: null, bottom: null, tDown: 0, tUp: 0, tLast: 0, depthReq: DEPTH.normal, lastRep: -1e9, ivs: [] };
+  c.reset = () => { c.reps = 0; c.state = 'up'; c.peak = null; c.low = null; c.bottom = null; c.ivs = []; c.lastRep = -1e9; };
   // x: 1 = arms extended (top), lower = chest closer to the floor. t in seconds.
   // Returns 'rep' | 'shallow' | null. A rep counts as soon as the way back up has clearly begun after a deep enough bottom.
   c.update = (x, t) => {
@@ -298,7 +298,13 @@ function createCounter() {
     if (x < c.bottom) c.bottom = x;
     if (x > c.bottom + Math.max(0.07, d * 0.35)) {
       c.state = 'up'; c.peak = x; c.low = x; c.tUp = t;
-      if (t - c.tDown > 0.12 && t - c.lastRep > 0.25) { c.reps++; c.lastRep = t; return 'rep'; }
+      if (t - c.tDown > 0.12 && t - c.lastRep > 0.25) {
+        // tempo guard: once your rhythm is known, a rep that follows the last one in under 60% of your usual time is a landmark glitch
+        const iv = t - c.lastRep, haveIv = c.reps > 0 && c.ivs.length >= 5, med = haveIv ? c.ivs.slice().sort((a, b) => a - b)[c.ivs.length >> 1] : 0;
+        if (haveIv && iv < 0.6 * med) return null;
+        if (c.reps > 0) { c.ivs.push(Math.min(iv, med ? 2.5 * med : iv)); if (c.ivs.length > 8) c.ivs.shift(); }
+        c.reps++; c.lastRep = t; return 'rep';
+      }
     }
     return null;
   };
@@ -743,9 +749,11 @@ function countdown(n) {
 }
 function stop() {
   running = false; $('cdown').hidden = true;
+  const nowT = performance.now() / 1000 - stat.t0, dropped = stat.reps.filter(x => x > nowT - 1.5).length;   // reaching for the stop button looks like a rep
+  if (dropped && counter.reps > dropped) { counter.reps -= dropped; stat.reps.length -= dropped; $('count').textContent = String(counter.reps); }
   const e = saveSet(); syncNow(); logFlush();
   $('go').textContent = 'Start'; $('go').classList.remove('stop');
-  if (e) { showAfter(e); savedMsg = 'Satz gespeichert: ' + e.n + (e.w ? ' mit ' + e.w + ' kg' : ''); savedMsgUntil = performance.now() + 4000; }
+  if (e) { showAfter(e); savedMsg = 'Satz gespeichert: ' + e.n + (e.w ? ' mit ' + e.w + ' kg' : '') + (dropped ? ' (' + dropped + ' beim Beenden ignoriert)' : ''); savedMsgUntil = performance.now() + 4000; }
   renderHist();
 }
 
@@ -844,7 +852,7 @@ logUi(); if (logCfg) setTimeout(() => logFlush(), 2500);
 // open the camera as soon as the app opens
 (async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
 renderHist(); renderAcc();
-const APP_V = '10';
+const APP_V = '11';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
