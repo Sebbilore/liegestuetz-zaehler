@@ -88,7 +88,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v15</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v16</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -231,6 +231,13 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
         <input id="bw" class="num" type="number" inputmode="decimal" min="0" max="300" step="0.5" style="width:84px"><span class="lbl">kg</span>
       </div>
       <div class="row" style="margin-top:8px">
+        <label class="lbl" for="fpsmode">Bildrate im Satz</label>
+        <select id="fpsmode">
+          <option value="max">Schnell (bis 60, empfohlen)</option>
+          <option value="eco">Sparsam (30)</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top:8px">
         <label class="lbl" for="model">Genauigkeit</label>
         <select id="model">
           <option value="0">Schnell (empfohlen)</option>
@@ -258,7 +265,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ==
 const DEPTHS = { side: { easy: 0.17, normal: 0.25, strict: 0.36 }, floor: { easy: 0.25, normal: 0.33, strict: 0.45 } };
 let DEPTH = DEPTHS.side;
 // Adaptive low-pass (One Euro): smooths jitter at rest, follows fast movement almost without lag. Time-based, so frame rate does not matter.
-function oneEuro(minCut = 3.5, beta = 1.5, dCut = 3) {
+function oneEuro(minCut = 8, beta = 2, dCut = 3) {
   let xp = null, dxp = 0, tp = 0;
   const al = (fc, dt) => { const r = 2 * Math.PI * fc * dt; return r / (r + 1); };
   const f = (x, t) => {
@@ -385,7 +392,7 @@ let facing = store.get('pu.facing', 'user');
 let running = false, stream = null, pose = null, ac = null, setStart = 0, raf = 0, lastSeen = 0, calib = null, busy = false;
 let camOn = false, loopGen = 0, camFacing = null, camPromise = null, lastActive = 0, lastSetId = null, savedMsgUntil = 0, savedMsg = '';
 let recState = 'none', recGood = null, recBad = null;
-let vib = store.get('pu.vib', true), camKeep = store.get('pu.camKeep', true);
+let vib = store.get('pu.vib', true), camKeep = store.get('pu.camKeep', true), fpsMode = store.get('pu.fpsmode', 'max'), camFpsUsed = null, lastInfer = 0, lastGauge = 0, lastTraceDraw = 0;
 const canVib = typeof navigator.vibrate === 'function';
 const PLATFORM = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'ios' : /Android/.test(navigator.userAgent) ? 'and' : 'web';
 const newStat = t0 => ({ t0, frames: 0, first: null, last: 0, shallow: 0, reps: [], trace: [], lastTr: 0 });
@@ -592,7 +599,7 @@ function unlockAudio() {
 ['touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true }));
 function setRec(st) {
   recState = st;
-  if (st === 'ok') { tone(784, 0.09); setTimeout(() => tone(1175, 0.16), 100); buzz([80, 60, 80]); }
+  if (st === 'ok') { acquireWL(); tone(784, 0.09); setTimeout(() => tone(1175, 0.16), 100); buzz([80, 60, 80]); }
   else if (st === 'lost' && running && $('cdown').hidden) { tone(180, 0.35, 'square', 0.12); buzz(350); }
 }
 function say(n) { if (!voice) return; try { const u = new SpeechSynthesisUtterance(String(n)); u.lang = 'de-DE'; u.rate = 1.3; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
@@ -668,7 +675,7 @@ function camErr(e) {
 async function startCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser erlaubt hier keinen Kamerazugriff. Öffne die Seite in Chrome oder Safari.');
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 } }, audio: false }); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: fpsMode === 'eco' ? 30 : 60 } }, audio: false }); camFpsUsed = fpsMode; }
   catch (e) { if (e && e.name === 'NotAllowedError') throw e; stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false }); }
   video.srcObject = stream; await video.play();
   cv.classList.toggle('mirror', facing === 'user'); video.classList.toggle('mirror', facing === 'user');
@@ -680,7 +687,7 @@ function releaseWL() { try { window.__wl && window.__wl.release(); } catch (e) {
 function ensureCamera() {
   if (camPromise) return camPromise;
   camPromise = (async () => {
-    if (camLive() && camFacing === facing && camOn) return;
+    if (camLive() && camFacing === facing && camOn && camFpsUsed === fpsMode) return;
     chips([['Kamera startet …', '']]);
     await startCamera(); camFacing = facing; $('intro').hidden = true;
     chips([['Erkennung lädt …', '']]);
@@ -700,10 +707,13 @@ let fpsN = 0, fpsT = 0;
 function nextFrame(fn) { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(fn); else raf = requestAnimationFrame(fn); }
 async function loop(g) {
   if (g !== loopGen || !camOn) return;
-  if (video.readyState >= 2 && !busy) {
+  const tn = performance.now() / 1000;
+  const gap = (running || calib) ? (fpsMode === 'eco' ? 0.028 : 0) : (recState === 'ok' ? 0.2 : 0.5);   // idle: 5 or 2 model calls per second
+  if (video.readyState >= 2 && !busy && tn - lastInfer >= gap) {
     if (cv.width !== video.videoWidth) { cv.width = video.videoWidth; cv.height = video.videoHeight; }
     busy = true;
     const t = performance.now() / 1000;                 // time stamp = moment the frame is handed to the model
+    lastInfer = t;
     try { await pose.send({ image: video }); } catch (e) { console.warn(e); }
     busy = false;
     if (g !== loopGen || !camOn) return;
@@ -739,7 +749,8 @@ function frame(lm, t) {
         if (ev === 'rep') onRep(); else if (ev === 'shallow') onShallow();
       } else msgs.push(['Körper nicht waagerecht', 'warn']);
     }
-    gauge(xs); drawTrace(xs, t);
+    if (t - lastGauge >= 0.04) { lastGauge = t; gauge(xs); }
+    if (t - lastTraceDraw >= 0.066) { lastTraceDraw = t; drawTrace(xs, t); }
   }
   if (calib) msgs.unshift(['Kalibrierung: mach jetzt 2 saubere Liegestütze · ' + Math.max(0, Math.ceil(calib.end - t)) + ' s', 'good']);
   if (calib && t > calib.end) finishCalib();
@@ -748,7 +759,8 @@ function frame(lm, t) {
   if (!msgs.length && sig && !calib) msgs.push(counting ? (counter.state === 'down' ? ['Unten, jetzt hochdrücken', ''] : ['Erkannt · zählt mit', 'good']) : running ? ['Erkannt', 'good'] : ['Erkannt · drück Start', 'good']);
   chips(msgs);
   if (running || recState === 'ok') lastActive = t;
-  else if (t - lastActive > 300) releaseCamera();
+  else if (t - lastActive > 600) releaseCamera();   // long: re-opening the camera is what can trigger a new permission prompt
+  else if (t - lastActive > 60 && window.__wl) releaseWL();
 }
 function finishCalib() {
   const v = calib.v.slice().sort((a, b) => a - b); calib = null;
@@ -862,6 +874,8 @@ $('tsnd').onclick = () => {
 };
 $('keepcam').onclick = () => { camKeep = !camKeep; store.set('pu.camKeep', camKeep); setTog('keepcam', camKeep); if (!camKeep && !running && camOn) releaseCamera(); };
 setTog('keepcam', camKeep);
+$('fpsmode').value = fpsMode;
+$('fpsmode').onchange = () => { fpsMode = $('fpsmode').value; store.set('pu.fpsmode', fpsMode); if (camOn && !running) ensureCamera().catch(e => showErr(camErr(e))); };
 $('vib').onclick = () => { vib = !vib; store.set('pu.vib', vib); setTog('vib', vib); if (vib) buzz(60); };
 $('wt').value = store.get('pu.weight', 0) || 0;
 const setW = v => { v = Math.max(0, Math.min(200, Math.round(v * 2) / 2)); $('wt').value = v; store.set('pu.weight', v); };
@@ -889,7 +903,7 @@ logUi(); if (logCfg) setTimeout(() => logFlush(), 2500);
 // open the camera as soon as the app opens
 (async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
 renderHist(); renderAcc();
-const APP_V = '15';
+const APP_V = '16';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
