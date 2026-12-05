@@ -88,7 +88,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v17</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v18</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -526,7 +526,7 @@ function saveSet() {
   return e;
 }
 function renderAcc() {
-  const g = {}; for (const e of store.get('pu.hist', [])) { if (!Number.isFinite(e.ta) || !e.m) continue; const k = (e.m === 'f' ? 'Liegt unter mir' : 'Steht daneben') + ' · ' + (e.c === 'e' ? 'Rückkamera' : 'Selfie-Kamera'); const o = g[k] || (g[k] = { n: 0, ok: 0, sets: 0, miss: 0 }); o.sets++; o.n += e.ta; o.miss += Math.abs(e.n - e.ta); o.ok += Math.max(0, e.ta - Math.abs(e.n - e.ta)); }
+  const g = {}; for (const e of store.get('pu.hist', [])) { if (!Number.isFinite(e.ta) || !e.m) continue; const k = (e.m === 'f' ? 'Liegt unter mir' : 'Steht daneben') + ' · ' + (e.c === 'e' ? 'Rückkamera' : 'Selfie-Kamera') + ' · ' + (e.mdl === 1 ? 'Modell genau' : 'Modell schnell'); const o = g[k] || (g[k] = { n: 0, ok: 0, sets: 0, miss: 0 }); o.sets++; o.n += e.ta; o.miss += Math.abs(e.n - e.ta); o.ok += Math.max(0, e.ta - Math.abs(e.n - e.ta)); }
   const rows = Object.entries(g).sort((a, b) => b[1].ok / Math.max(1, b[1].n) - a[1].ok / Math.max(1, a[1].n));
   const el = $('acc'); el.textContent = '';
   if (!rows.length) { el.textContent = 'Noch keine bestätigten Sätze.'; return; }
@@ -879,7 +879,7 @@ logUi(); if (logCfg) setTimeout(() => logFlush(), 2500);
 (async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '17';
+const APP_V = '18';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
