@@ -88,7 +88,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v8</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v9</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -112,7 +112,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
         <text x="142" y="128" fill="#a3a8a4" font-size="13" font-family="Barlow">Handy flach unter dem Gesicht, Display nach oben</text>
       </svg>
       <ol>
-        <li>Handy flach unter dein Gesicht oder deine Brust legen, Display und Frontkamera nach oben.</li>
+        <li>Handy flach unter dein Gesicht oder deine Brust legen. Selfie-Kamera: Display nach oben. Rückkamera: Display nach unten, du merkst „erkannt“ per Vibration und Ton.</li>
         <li>Die App zählt, wie nah du der Kamera kommst. Je tiefer du gehst, desto größer wirst du im Bild.</li>
         <li>„Start“ drücken, in Position gehen, nach dem Countdown loslegen. Am Anfang einmal „Kalibrieren“ macht es am genauesten.</li>
       </ol>
@@ -212,6 +212,8 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
         </div>
         <p class="note" id="syncMsg" style="margin:6px 0 0"></p>
       </div>
+      <p class="note" style="margin:8px 0 4px"><b>Deine Genauigkeit je Einstellung</b> (aus „Wirklich gemacht“)</p>
+      <div id="acc" class="note" style="margin:0 0 10px">Noch keine bestätigten Sätze.</div>
       <p class="note" style="margin:8px 0 4px">Letzte 7 Tage (Wiederholungen)</p>
     <div class="week" style="margin-bottom:10px" id="week" aria-label="Letzte 7 Tage"></div>
       <div class="row" style="margin-top:8px">
@@ -482,6 +484,13 @@ function saveSet() {
   try { const tr = store.get('pu.traces', []); tr.push({ id: e.id, tr: stat.trace }); store.set('pu.traces', tr.slice(-20)); } catch (x) {}
   return e;
 }
+function renderAcc() {
+  const g = {}; for (const e of store.get('pu.hist', [])) { if (!Number.isFinite(e.ta) || !e.m) continue; const k = (e.m === 'f' ? 'Liegt unter mir' : 'Steht daneben') + ' · ' + (e.c === 'e' ? 'Rückkamera' : 'Selfie-Kamera'); const o = g[k] || (g[k] = { n: 0, ok: 0, sets: 0, miss: 0 }); o.sets++; o.n += e.ta; o.miss += Math.abs(e.n - e.ta); o.ok += Math.max(0, e.ta - Math.abs(e.n - e.ta)); }
+  const rows = Object.entries(g).sort((a, b) => b[1].ok / Math.max(1, b[1].n) - a[1].ok / Math.max(1, a[1].n));
+  const el = $('acc'); el.textContent = '';
+  if (!rows.length) { el.textContent = 'Noch keine bestätigten Sätze.'; return; }
+  for (const [k, o] of rows) { const d = document.createElement('div'); d.textContent = k + ': ' + Math.round(o.ok / Math.max(1, o.n) * 100) + ' % richtig gezählt (' + o.sets + (o.sets === 1 ? ' Satz' : ' Sätze') + ')'; el.appendChild(d); }
+}
 function showAfter(e) {
   lastSetId = e.id; $('afterTxt').textContent = 'Gezählt: ' + e.n; $('trueN').value = e.n; $('after').hidden = false;
 }
@@ -697,7 +706,6 @@ $('calib').onclick = () => {
 $('mode').onclick = async e => {
   const b = e.target.closest('button'); if (!b || b.dataset.v === mode) return;
   mode = b.dataset.v; store.set('pu.mode', mode); applyMode();
-  if (mode === 'floor' && facing !== 'user') { facing = 'user'; store.set('pu.facing', facing); if (camOn) { try { await ensureCamera(); } catch (err) { showErr(camErr(err)); } } }
 };
 $('goal').onchange = () => { goal = Math.max(0, Math.min(999, +$('goal').value || 0)); store.set('pu.goal', goal); goalHit = false; renderHist(); };
 $('goal').value = goal;
@@ -745,9 +753,8 @@ $('voice').onclick = () => { voice = !voice; store.set('pu.voice', voice); setTo
 $('plank').onclick = () => { plank = !plank; store.set('pu.plank', plank); setTog('plank', plank); };
 $('flip').onclick = async () => {
   facing = facing === 'user' ? 'environment' : 'user'; store.set('pu.facing', facing); showErr('');
-  if (facing === 'environment' && mode === 'floor') { mode = 'side'; store.set('pu.mode', mode); applyMode(); }
   try { await ensureCamera(); } catch (e) { showErr(camErr(e)); }
-  if (facing === 'environment') chips([['Hintere Kamera · stell dich ins Bild, es vibriert bei „erkannt“', '']]);
+  chips([[facing === 'environment' ? 'Hintere Kamera · es vibriert bei „erkannt“' : 'Selfie-Kamera', '']]);
 };
 $('model').value = String(store.get('pu.model2', 0));
 $('model').onchange = () => { store.set('pu.model2', +$('model').value); if (pose) pose.setOptions({ modelComplexity: +$('model').value }); };
@@ -768,13 +775,13 @@ $('bw').onchange = () => { const v = Math.max(0, Math.min(300, +$('bw').value ||
 $('afterOk').onclick = () => {
   const v = Math.max(0, Math.min(999, Math.round(+$('trueN').value)));
   const h = store.get('pu.hist', []), e = h.find(x => x.id === lastSetId);
-  if (e && Number.isFinite(v)) { e.ta = v; store.set('pu.hist', h); syncNow(); }
+  if (e && Number.isFinite(v)) { e.ta = v; store.set('pu.hist', h); syncNow(); renderAcc(); }
   $('after').hidden = true; chips([['Danke, das hilft der Erkennung' + (e && e.ta !== e.n ? ' (Abweichung ' + (e.ta - e.n > 0 ? '+' : '') + (e.ta - e.n) + ')' : ''), 'good']]);
 };
 // open the camera as soon as the app opens
 (async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
-renderHist();
-const APP_V = '8';
+renderHist(); renderAcc();
+const APP_V = '9';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
