@@ -88,7 +88,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v12</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v13</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -236,6 +236,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
           <option value="0">Schnell (empfohlen)</option>
           <option value="1">Genauer, aber langsamer</option>
         </select>
+        <button class="tog" id="keepcam" aria-pressed="true" title="Aus: die Kamera (und das Kamera-Symbol von iOS) verschwindet nach jedem Satz. Start schaltet sie wieder an.">Kamera zwischen Sätzen an</button>
         <button class="tog" id="plank" aria-pressed="false" title="Zählt nur, wenn Schultern und Hüfte ungefähr waagerecht sind. Nur bei seitlicher Kamera sinnvoll.">Körperhaltung prüfen</button>
       </div>
       <p class="note" id="vibNote" hidden>Dein Browser kann nicht vibrieren (iPhone). Du bekommst stattdessen Töne.</p>
@@ -384,7 +385,7 @@ let facing = store.get('pu.facing', 'user');
 let running = false, stream = null, pose = null, ac = null, setStart = 0, raf = 0, lastSeen = 0, calib = null, busy = false;
 let camOn = false, loopGen = 0, camFacing = null, camPromise = null, lastActive = 0, lastSetId = null, savedMsgUntil = 0, savedMsg = '';
 let recState = 'none', recGood = null, recBad = null;
-let vib = store.get('pu.vib', true);
+let vib = store.get('pu.vib', true), camKeep = store.get('pu.camKeep', true);
 const canVib = typeof navigator.vibrate === 'function';
 const PLATFORM = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'ios' : /Android/.test(navigator.userAgent) ? 'and' : 'web';
 const newStat = t0 => ({ t0, frames: 0, first: null, last: 0, shallow: 0, reps: [], trace: [], lastTr: 0 });
@@ -782,6 +783,7 @@ function stop() {
   $('go').textContent = 'Start'; $('go').classList.remove('stop');
   if (e) { showAfter(e); savedMsg = 'Satz gespeichert: ' + e.n + (e.w ? ' mit ' + e.w + ' kg' : '') + (dropped ? ' (' + dropped + ' beim Beenden ignoriert)' : ''); savedMsgUntil = performance.now() + 4000; }
   renderHist();
+  if (!camKeep) setTimeout(() => { if (!running && camOn) releaseCamera(); }, 800);
 }
 
 $('go').onclick = () => running ? stop() : start();
@@ -858,6 +860,8 @@ $('tsnd').onclick = () => {
   setTimeout(() => { sound = was; }, 800);
   savedMsg = canVib ? 'Test: Ton und Vibration gespielt' : 'Test gespielt. Hörst du nichts: Lautstärke und Klingeln-Schalter prüfen'; savedMsgUntil = performance.now() + 6000;
 };
+$('keepcam').onclick = () => { camKeep = !camKeep; store.set('pu.camKeep', camKeep); setTog('keepcam', camKeep); if (!camKeep && !running && camOn) releaseCamera(); };
+setTog('keepcam', camKeep);
 $('vib').onclick = () => { vib = !vib; store.set('pu.vib', vib); setTog('vib', vib); if (vib) buzz(60); };
 $('wt').value = store.get('pu.weight', 0) || 0;
 const setW = v => { v = Math.max(0, Math.min(200, Math.round(v * 2) / 2)); $('wt').value = v; store.set('pu.weight', v); };
@@ -885,7 +889,7 @@ logUi(); if (logCfg) setTimeout(() => logFlush(), 2500);
 // open the camera as soon as the app opens
 (async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
 renderHist(); renderAcc();
-const APP_V = '12';
+const APP_V = '13';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
