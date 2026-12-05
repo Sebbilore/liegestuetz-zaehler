@@ -88,7 +88,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v11</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v12</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -177,6 +177,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
     </div>
     <div class="row">
       <button class="tog" id="snd" aria-pressed="true">Ton</button>
+      <button id="tsnd">Ton testen</button>
       <button class="tog" id="vib" aria-pressed="true">Vibration</button>
       <button class="tog" id="voice" aria-pressed="false">Zahl ansagen</button>
       <button id="flip">Kamera wechseln</button>
@@ -555,13 +556,39 @@ function showAfter(e) {
 }
 
 /* ---------- Feedback ---------- */
+// iPhone: Web Audio is muted by the silent switch and needs a gesture, so beeps are small WAV files played through <audio> there.
+const IOS = PLATFORM === 'ios';
+const TONES = [[660, .1], [990, .2], [1046, .13], [880, .16, 'sine', .4], [1175, .16, 'sine', .4], [1568, .35, 'sine', .4], [784, .09], [1175, .16], [180, .35, 'square', .12], [220, .18, 'square', .12], [784, .15], [1046, .15], [1568, .3]];
+const toneEls = {}; let audioPrimed = !IOS;
+function makeWav(freq, dur, type, vol) {
+  const sr = 22050, n = Math.floor(sr * dur), buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf), w = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const ph = Math.sin(2 * Math.PI * freq * i / sr), v = (type === 'square' ? (ph >= 0 ? 1 : -1) * 0.5 : ph) * vol * Math.pow(0.001 / vol, i / n) * 2.2; dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true); }
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+function toneEl(f, d, t, v) { const k = [f, d, t, v].join('|'); if (!toneEls[k]) { const a = new Audio(makeWav(f, d, t, v)); a.preload = 'auto'; toneEls[k] = a; } return toneEls[k]; }
+function webTone(freq, dur, type, vol) {
+  if (!ac) return;
+  try { if (ac.state !== 'running' && ac.resume) ac.resume(); const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + dur); } catch (e) {}
+}
 function tone(freq, dur, type = 'sine', vol = 0.25) {
-  if (!sound || !ac) return;
-  try { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + dur); } catch (e) {}
+  if (!sound) return;
+  if (IOS) { try { const a = toneEl(freq, dur, type, vol); if (a._priming) { setTimeout(() => tone(freq, dur, type, vol), 150); return; } a.currentTime = 0; const p = a.play(); if (p && p.catch) p.catch(() => webTone(freq, dur, type, vol)); return; } catch (e) {} }
+  webTone(freq, dur, type, vol);
 }
 function buzz(p) { if (!vib || !canVib) return; try { navigator.vibrate(p); } catch (e) {} }
-function unlockAudio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } try { ac && ac.resume && ac.resume(); } catch (e) {} }
-document.addEventListener('pointerdown', unlockAudio, { once: true });
+function unlockAudio() {
+  if (audioPrimed && ac && ac.state === 'running') return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  try { ac && ac.resume && ac.resume(); } catch (e) {}
+  if (!audioPrimed) {
+    audioPrimed = true;
+    for (const [f, d, t = 'sine', v = .25] of TONES) { const a = toneEl(f, d, t, v); a.muted = true; a._priming = true; const p = a.play(); if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; a.muted = false; a._priming = false; }).catch(() => { a.muted = false; a._priming = false; audioPrimed = false; }); else a._priming = false; }
+    try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+  }
+}
+['touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true }));
 function setRec(st) {
   recState = st;
   if (st === 'ok') { tone(784, 0.09); setTimeout(() => tone(1175, 0.16), 100); buzz([80, 60, 80]); }
@@ -825,6 +852,12 @@ document.addEventListener('visibilitychange', () => {
   if (!camLive()) { stream = null; ensureCamera().catch(e => { releaseCamera(); showErr(camErr(e)); }); }
   else startLoop();
 });
+$('tsnd').onclick = () => {
+  unlockAudio(); const was = sound; sound = true;
+  tone(880, 0.16, 'sine', 0.4); setTimeout(() => tone(1175, 0.16, 'sine', 0.4), 180); setTimeout(() => tone(1568, 0.35, 'sine', 0.4), 360); buzz([120, 60, 120]);
+  setTimeout(() => { sound = was; }, 800);
+  savedMsg = canVib ? 'Test: Ton und Vibration gespielt' : 'Test gespielt. Hörst du nichts: Lautstärke und Klingeln-Schalter prüfen'; savedMsgUntil = performance.now() + 6000;
+};
 $('vib').onclick = () => { vib = !vib; store.set('pu.vib', vib); setTog('vib', vib); if (vib) buzz(60); };
 $('wt').value = store.get('pu.weight', 0) || 0;
 const setW = v => { v = Math.max(0, Math.min(200, Math.round(v * 2) / 2)); $('wt').value = v; store.set('pu.weight', v); };
@@ -852,7 +885,7 @@ logUi(); if (logCfg) setTimeout(() => logFlush(), 2500);
 // open the camera as soon as the app opens
 (async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
 renderHist(); renderAcc();
-const APP_V = '11';
+const APP_V = '12';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
