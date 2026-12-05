@@ -69,13 +69,16 @@ button:active{transform:translateY(1px)}
 details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 .trace{position:absolute;left:12px;right:52px;bottom:52px;height:56px;pointer-events:none;opacity:.9}
 .goal{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.goal input{font:600 16px Barlow,sans-serif;width:72px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
+.goal input,.num{font:600 16px Barlow,sans-serif;width:72px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;flex:1 1 120px}
 .bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
 .week{display:flex;align-items:flex-end;gap:6px;height:54px}
 .week div{flex:1;display:grid;grid-template-rows:1fr auto;gap:2px;height:100%;text-align:center;font-size:11px;color:var(--mute)}
 .week i{align-self:end;background:var(--hot);border-radius:3px 3px 0 0;min-height:2px}
 .week .t i{background:var(--ok)}
+.after{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border:1px solid var(--hot);background:var(--panel);border-radius:10px;padding:8px 10px}
+.after b{font-size:17px}
+.step{min-width:44px;padding:0}
 .err{background:var(--bad);color:#fff;padding:10px 12px;border-radius:10px;font-size:15px}
 @media(min-width:900px) and (min-aspect-ratio:4/3){.app{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}header{grid-column:1/-1}.panel{align-content:start;overflow:auto}}
 @media(prefers-reduced-motion:reduce){.count,.gauge i{transition:none}}
@@ -85,7 +88,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v7</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v8</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -143,6 +146,19 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
       <button id="go">Start</button>
       <button id="reset" title="Zähler auf 0">Zurücksetzen</button>
     </div>
+    <div class="after" id="after" hidden>
+      <b id="afterTxt">Gezählt: 0</b>
+      <label class="lbl" for="trueN">Wirklich gemacht</label>
+      <input id="trueN" class="num" type="number" inputmode="numeric" min="0" max="999" style="width:72px">
+      <button id="afterOk">Bestätigen</button>
+    </div>
+    <div class="row">
+      <label class="lbl" for="wt">Zusatzgewicht</label>
+      <button class="step" id="wtm" aria-label="Weniger Gewicht">−</button>
+      <input id="wt" class="num" type="number" inputmode="decimal" min="0" max="200" step="0.5" value="0" style="width:76px">
+      <button class="step" id="wtp" aria-label="Mehr Gewicht">+</button>
+      <span class="lbl">kg</span>
+    </div>
     <div class="row">
       <span class="lbl">Handy</span>
       <div class="seg" id="mode">
@@ -161,6 +177,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
     </div>
     <div class="row">
       <button class="tog" id="snd" aria-pressed="true">Ton</button>
+      <button class="tog" id="vib" aria-pressed="true">Vibration</button>
       <button class="tog" id="voice" aria-pressed="false">Zahl ansagen</button>
       <button id="flip">Kamera wechseln</button>
     </div>
@@ -198,6 +215,10 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
       <p class="note" style="margin:8px 0 4px">Letzte 7 Tage (Wiederholungen)</p>
     <div class="week" style="margin-bottom:10px" id="week" aria-label="Letzte 7 Tage"></div>
       <div class="row" style="margin-top:8px">
+        <label class="lbl" for="bw">Dein Körpergewicht (optional)</label>
+        <input id="bw" class="num" type="number" inputmode="decimal" min="0" max="300" step="0.5" style="width:84px"><span class="lbl">kg</span>
+      </div>
+      <div class="row" style="margin-top:8px">
         <label class="lbl" for="model">Genauigkeit</label>
         <select id="model">
           <option value="0">Schnell (empfohlen)</option>
@@ -205,6 +226,8 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
         </select>
         <button class="tog" id="plank" aria-pressed="false" title="Zählt nur, wenn Schultern und Hüfte ungefähr waagerecht sind. Nur bei seitlicher Kamera sinnvoll.">Körperhaltung prüfen</button>
       </div>
+      <p class="note" id="vibNote" hidden>Dein Browser kann nicht vibrieren (iPhone). Du bekommst stattdessen Töne.</p>
+      <p class="note">Zu jedem Satz speichert die App Gewicht, Modus, Kamera, Tempo und den Signalverlauf der letzten 20 Sätze. „Sätze sichern“ enthält das alles, damit die Erkennung damit verbessert werden kann. Es sind keine Bilder dabei.</p>
       <p class="note">Liegt das Handy unter dir, zählt die App über deine Größe im Bild (Schulterbreite, Kopf) und die Abdunklung, wenn du ganz nah bist. Steht es daneben, über Ellbogenwinkel und Schulterhöhe. Bei „zu flach“ war die Bewegung zu kurz für die gewählte Tiefe. Alles läuft auf deinem Gerät, kein Bild wird hochgeladen.</p>
     </details>
   </div>
@@ -341,6 +364,13 @@ let calibDepth = store.get('pu.calib.' + mode, null);
 let sound = store.get('pu.sound', true), voice = store.get('pu.voice', false), plank = store.get('pu.plank', false);
 let facing = store.get('pu.facing', 'user');
 let running = false, stream = null, pose = null, ac = null, setStart = 0, raf = 0, lastSeen = 0, calib = null, busy = false;
+let camOn = false, loopGen = 0, camFacing = null, camPromise = null, lastActive = 0, lastSetId = null, savedMsgUntil = 0, savedMsg = '';
+let recState = 'none', recGood = null, recBad = null;
+let vib = store.get('pu.vib', true);
+const canVib = typeof navigator.vibrate === 'function';
+const PLATFORM = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'ios' : /Android/.test(navigator.userAgent) ? 'and' : 'web';
+const newStat = t0 => ({ t0, frames: 0, first: null, last: 0, shallow: 0, reps: [], trace: [], lastTr: 0 });
+let stat = newStat(0);
 const cv = $('cv'), ctx = cv.getContext('2d');
 const video = $('vid'); video.muted = true;
 
@@ -360,7 +390,7 @@ function applyMode() {
   applyDepth();
 }
 function setTog(id, v) { $(id).setAttribute('aria-pressed', String(v)); }
-setTog('snd', sound); setTog('voice', voice); setTog('plank', plank); applyMode();
+setTog('snd', sound); setTog('vib', vib); $('vib').hidden = !canVib; $('vibNote').hidden = canVib; setTog('voice', voice); setTog('plank', plank); applyMode();
 
 let chipsKey = '';
 function chips(list) {
@@ -391,7 +421,7 @@ function renderHist() {
   renderWeek();
   const el = $('hist'); el.textContent = '';
   if (!today.length) { const s = document.createElement('span'); s.textContent = 'Noch kein Satz heute.'; el.appendChild(s); return; }
-  today.slice(-6).forEach((s, i, arr) => { const sp = document.createElement('span'); sp.textContent = 'Satz ' + (today.length - arr.length + i + 1) + ': ' + s.n; el.appendChild(sp); });
+  today.slice(-6).forEach((s, i, arr) => { const sp = document.createElement('span'); sp.textContent = 'Satz ' + (today.length - arr.length + i + 1) + ': ' + s.n + (s.w ? ' · +' + s.w + ' kg' : ''); el.appendChild(sp); });
 }
 /* ---------- GitHub Gist sync (no server) ---------- */
 const GIST_DESC = 'Liegestuetze-Sync', GIST_FILE = 'liegestuetze.json';
@@ -408,8 +438,17 @@ async function findGist() {
   for (let pg = 1; pg <= 5; pg++) { const l = await ghApi('/gists?per_page=100&page=' + pg); const g = l.find(x => x.description === GIST_DESC && x.files && x.files[GIST_FILE]); if (g) return g.id; if (l.length < 100) break; }
   return null;
 }
-const hkey = x => x.d + '|' + x.n + '|' + x.s;
-function mergeHist(a, b) { const seen = new Set(), out = []; for (const x of a.concat(b)) { if (!x || typeof x.d !== 'string' || !Number.isFinite(x.n)) continue; const k = hkey(x); if (seen.has(k)) continue; seen.add(k); out.push(x); } return out.slice(-400); }
+const hkey = x => x.id ? 'i' + x.id : x.d + '|' + x.n + '|' + x.s;
+function mergeHist(a, b) {
+  const idx = new Map(), out = [];
+  for (const x of a.concat(b)) {
+    if (!x || typeof x.d !== 'string' || !Number.isFinite(x.n)) continue;
+    const k = hkey(x), i = idx.get(k);
+    if (i == null) { idx.set(k, out.length); out.push(x); }
+    else if (JSON.stringify(x).length > JSON.stringify(out[i]).length) out[i] = x;   // keep the richer copy (e.g. with confirmed count)
+  }
+  return out.slice(-400);
+}
 async function syncNow(manual) {
   if (!syncCfg || syncBusy) return; syncBusy = true;
   try {
@@ -420,8 +459,8 @@ async function syncNow(manual) {
     const merged = mergeHist(local, remote);
     store.set('pu.hist', merged);
     const body = JSON.stringify({ app: 'liegestuetz', v: 1, hist: merged });
-    const rk = new Set(remote.map(hkey));
-    if (!syncCfg.id || merged.some(x => !rk.has(hkey(x)))) {
+    const rm = new Map(remote.map(x => [hkey(x), JSON.stringify(x)]));
+    if (!syncCfg.id || merged.some(x => rm.get(hkey(x)) !== JSON.stringify(x))) {
       if (syncCfg.id) await ghApi('/gists/' + syncCfg.id, { method: 'PATCH', body: JSON.stringify({ files: { [GIST_FILE]: { content: body } } }) });
       else { const g = await ghApi('/gists', { method: 'POST', body: JSON.stringify({ description: GIST_DESC, public: false, files: { [GIST_FILE]: { content: body } } }) }); syncCfg.id = g.id; store.set('pu.sync', syncCfg); }
     }
@@ -432,9 +471,19 @@ async function syncNow(manual) {
   } finally { syncBusy = false; }
 }
 function saveSet() {
-  if (counter.reps < 1) return;
-  const h = store.get('pu.hist', []); h.push({ d: dayKey(), n: counter.reps, s: Math.round((performance.now() - setStart) / 1000) });
-  store.set('pu.hist', h.slice(-200));
+  if (counter.reps < 1) return null;
+  const dur = performance.now() / 1000 - stat.t0, wt = Math.max(0, Math.min(200, +$('wt').value || 0)), bw = store.get('pu.bw', 0);
+  const e = { id: Date.now(), d: dayKey(), n: counter.reps, s: Math.round(dur) };
+  if (wt) e.w = wt; if (bw) e.bw = bw;
+  e.m = mode === 'floor' ? 'f' : 's'; e.c = facing === 'user' ? 'u' : 'e'; e.mdl = +$('model').value; e.dp = +counter.depthReq.toFixed(2);
+  e.sh = stat.shallow; e.fps = stat.first != null && stat.last > stat.first ? Math.round(stat.frames / (stat.last - stat.first)) : 0;
+  e.rd = stat.reps.map(x => +x.toFixed(1)); e.pf = PLATFORM;
+  const h = store.get('pu.hist', []); h.push(e); store.set('pu.hist', h.slice(-400));
+  try { const tr = store.get('pu.traces', []); tr.push({ id: e.id, tr: stat.trace }); store.set('pu.traces', tr.slice(-20)); } catch (x) {}
+  return e;
+}
+function showAfter(e) {
+  lastSetId = e.id; $('afterTxt').textContent = 'Gezählt: ' + e.n; $('trueN').value = e.n; $('after').hidden = false;
 }
 
 /* ---------- Feedback ---------- */
@@ -442,18 +491,27 @@ function tone(freq, dur, type = 'sine', vol = 0.25) {
   if (!sound || !ac) return;
   try { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + dur); } catch (e) {}
 }
+function buzz(p) { if (!vib || !canVib) return; try { navigator.vibrate(p); } catch (e) {} }
+function unlockAudio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } try { ac && ac.resume && ac.resume(); } catch (e) {} }
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+function setRec(st) {
+  recState = st;
+  if (st === 'ok') { tone(784, 0.09); setTimeout(() => tone(1175, 0.16), 100); buzz([80, 60, 80]); }
+  else if (st === 'lost' && running && $('cdown').hidden) { tone(180, 0.35, 'square', 0.12); buzz(350); }
+}
 function say(n) { if (!voice) return; try { const u = new SpeechSynthesisUtterance(String(n)); u.lang = 'de-DE'; u.rate = 1.3; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
 function flash(cls) { const c = $('count'); c.classList.remove('pop', 'miss'); void c.offsetWidth; c.classList.add(cls); setTimeout(() => c.classList.remove(cls), 450); }
 function onRep() {
   $('count').textContent = String(counter.reps); flash('pop');
-  if (counter.reps % 10 === 0) { tone(880, 0.12); setTimeout(() => tone(1320, 0.22), 130); } else tone(1046, 0.13);
-  try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
+  if (counter.reps % 10 === 0) { tone(880, 0.16, 'sine', 0.4); setTimeout(() => tone(1175, 0.16, 'sine', 0.4), 180); setTimeout(() => tone(1568, 0.35, 'sine', 0.4), 360); buzz([120, 60, 120]); }
+  else { tone(1046, 0.13); buzz(40); }
+  stat.reps.push(performance.now() / 1000 - stat.t0);
   say(counter.reps); renderHist();
   const tot = Number($('todayN').textContent);
   if (goal > 0 && tot >= goal && !goalHit) { goalHit = true; setTimeout(() => { tone(784, 0.15); setTimeout(() => tone(1046, 0.15), 160); setTimeout(() => tone(1568, 0.3), 320); say('Tagesziel geschafft'); }, 250); }
 }
 let shallowMsgUntil = 0;
-function onShallow() { flash('miss'); tone(220, 0.18, 'square', 0.12); shallowMsgUntil = performance.now() + 1500; }
+function onShallow() { stat.shallow++; flash('miss'); tone(220, 0.18, 'square', 0.12); shallowMsgUntil = performance.now() + 1500; }
 
 /* ---------- Drawing ---------- */
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [24, 26], [25, 27], [26, 28]];
@@ -507,6 +565,10 @@ async function initPose() {
   pose.onResults(onResults);
   await pose.initialize();
 }
+function camErr(e) {
+  const n = e && e.name;
+  return n === 'NotAllowedError' ? 'Kein Kamerazugriff. Erlaube die Kamera für diese Seite in den Browser-Einstellungen und drück auf Start.' : n === 'NotFoundError' ? 'Keine Kamera gefunden.' : (e && e.message) || 'Kamera konnte nicht gestartet werden.';
+}
 async function startCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser erlaubt hier keinen Kamerazugriff. Öffne die Seite in Chrome oder Safari.');
@@ -515,26 +577,55 @@ async function startCamera() {
   video.srcObject = stream; await video.play();
   cv.classList.toggle('mirror', facing === 'user'); video.classList.toggle('mirror', facing === 'user');
 }
+const camLive = () => !!(stream && stream.getVideoTracks().some(t => t.readyState === 'live'));
+async function acquireWL() { try { if (navigator.wakeLock && !window.__wl) { window.__wl = await navigator.wakeLock.request('screen'); window.__wl.addEventListener('release', () => { window.__wl = null; }); } } catch (e) {} }
+function releaseWL() { try { window.__wl && window.__wl.release(); } catch (e) {} window.__wl = null; }
+// The camera stays on once opened (also between sets), so the browser asks for permission only once.
+function ensureCamera() {
+  if (camPromise) return camPromise;
+  camPromise = (async () => {
+    if (camLive() && camFacing === facing && camOn) return;
+    chips([['Kamera startet …', '']]);
+    await startCamera(); camFacing = facing; $('intro').hidden = true;
+    chips([['Erkennung lädt …', '']]);
+    await initPose();
+    lastActive = performance.now() / 1000; recState = 'none'; recGood = recBad = null;
+    startLoop(); acquireWL();
+  })().finally(() => { camPromise = null; });
+  return camPromise;
+}
+function startLoop() { camOn = true; loopGen++; fpsN = 0; fpsT = 0; busy = false; loop(loopGen); }
+function releaseCamera() {
+  camOn = false; loopGen++; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; camFacing = null; releaseWL();
+  $('intro').hidden = false; $('gauge').hidden = true; $('glabDown').hidden = true; $('fps').textContent = ''; ctx.clearRect(0, 0, cv.width, cv.height);
+  recState = 'none'; chipsKey = ''; chips([['Kamera pausiert · tippe auf Start', '']]);
+}
 let fpsN = 0, fpsT = 0;
 function nextFrame(fn) { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(fn); else raf = requestAnimationFrame(fn); }
-async function loop() {
-  if (!running) return;
+async function loop(g) {
+  if (g !== loopGen || !camOn) return;
   if (video.readyState >= 2 && !busy) {
     if (cv.width !== video.videoWidth) { cv.width = video.videoWidth; cv.height = video.videoHeight; }
     busy = true;
     const t = performance.now() / 1000;                 // time stamp = moment the frame is handed to the model
     try { await pose.send({ image: video }); } catch (e) { console.warn(e); }
     busy = false;
-    if (!running) return;
+    if (g !== loopGen || !camOn) return;
     frame(latest, t);
+    if (g !== loopGen || !camOn) return;
     fpsN++; if (t - fpsT >= 1) { $('fps').textContent = Math.round(fpsN / (t - fpsT)) + ' FPS'; fpsN = 0; fpsT = t; }
   }
-  nextFrame(loop);
+  nextFrame(() => loop(g));
 }
 function frame(lm, t) {
   draw(lm);
   const msgs = [];
   const sig = mode === 'floor' ? floorSignal(lm, cv.width, cv.height, t, video) : lm ? signal(lm, cv.width, cv.height, 0.35, t) : null;
+  // recognition: stable for 0.6 s = recognised (tone + vibration), gone for 1.2 s = lost
+  if (sig) { recBad = null; if (recGood == null) recGood = t; if (recState !== 'ok' && t - recGood >= 0.6) setRec('ok'); }
+  else { recGood = null; if (recBad == null) recBad = t; if (recState === 'ok' && t - recBad >= 1.2) setRec('lost'); }
+  const counting = running && $('cdown').hidden;
+  if (counting) { stat.frames++; stat.last = t; if (stat.first == null) stat.first = t; }
   if (!sig) {
     if (t - lastSeen > 0.6) msgs.push([mode === 'floor' ? 'Geh über das Handy, Kopf und Schultern ins Bild' : lm ? 'Arme nicht gut sichtbar' : 'Keine Person erkannt', 'warn']);
   } else {
@@ -543,19 +634,25 @@ function frame(lm, t) {
     const plankOk = !plank || sig.hipAng == null || sig.hipAng < 40;
     if (calib) {
       calib.v.push(xs);
-    } else if (!$('cdown').hidden) {
-      counter.peak = null;
-    } else if (plankOk) {
-      const ev = counter.update(xs, t);
-      if (ev === 'rep') onRep(); else if (ev === 'shallow') onShallow();
-    } else msgs.push(['Körper nicht waagerecht', 'warn']);
+    } else if (!counting) {
+      counter.peak = null; counter.state = 'up';
+    } else {
+      if (t - stat.lastTr >= 0.04) { stat.lastTr = t; stat.trace.push([Math.round((t - stat.t0) * 1000), Math.round(sig.x * 1000)]); }
+      if (plankOk) {
+        const ev = counter.update(xs, t);
+        if (ev === 'rep') onRep(); else if (ev === 'shallow') onShallow();
+      } else msgs.push(['Körper nicht waagerecht', 'warn']);
+    }
     gauge(xs); drawTrace(xs, t);
   }
   if (calib) msgs.unshift(['Kalibrierung: mach jetzt 2 saubere Liegestütze · ' + Math.max(0, Math.ceil(calib.end - t)) + ' s', 'good']);
   if (calib && t > calib.end) finishCalib();
   if (performance.now() < shallowMsgUntil) msgs.unshift(['Zu flach, nicht gezählt', 'warn']);
-  if (!msgs.length && sig) msgs.push([counter.state === 'down' ? 'Unten, jetzt hochdrücken' : 'Bereit', '']);
+  if (performance.now() < savedMsgUntil) msgs.unshift([savedMsg, 'good']);
+  if (!msgs.length && sig && !calib) msgs.push(counting ? (counter.state === 'down' ? ['Unten, jetzt hochdrücken', ''] : ['Erkannt · zählt mit', 'good']) : running ? ['Erkannt', 'good'] : ['Erkannt · drück Start', 'good']);
   chips(msgs);
+  if (running || recState === 'ok') lastActive = t;
+  else if (t - lastActive > 300) releaseCamera();
 }
 function finishCalib() {
   const v = calib.v.slice().sort((a, b) => a - b); calib = null;
@@ -568,35 +665,25 @@ function finishCalib() {
 }
 
 async function start() {
-  showErr('');
-  try {
-    if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
-    ac && ac.resume && ac.resume();
-    $('go').textContent = 'Lädt …'; $('go').disabled = true;
-    await startCamera();
-    await initPose();
-  } catch (e) {
-    $('go').textContent = 'Start'; $('go').disabled = false;
-    const n = e && e.name;
-    showErr(n === 'NotAllowedError' ? 'Kein Kamerazugriff. Erlaube die Kamera für diese Seite und drück nochmal auf Start.' : n === 'NotFoundError' ? 'Keine Kamera gefunden.' : (e && e.message) || 'Start fehlgeschlagen.');
-    return;
-  }
-  try { navigator.wakeLock && (window.__wl = await navigator.wakeLock.request('screen')); } catch (e) {}
-  $('intro').hidden = true; running = true; $('go').disabled = false; $('go').textContent = 'Satz beenden'; $('go').classList.add('stop');
-  counter.reset(); xs = null; sigFilter.reset(); sizeHist = {}; $('count').textContent = '0'; setStart = performance.now();
-  loop();
-  countdown(3);
+  showErr(''); $('after').hidden = true; unlockAudio();
+  try { $('go').textContent = 'Lädt …'; $('go').disabled = true; await ensureCamera(); }
+  catch (e) { $('go').textContent = 'Start'; $('go').disabled = false; showErr(camErr(e)); return; }
+  acquireWL();
+  running = true; $('go').disabled = false; $('go').textContent = 'Satz beenden'; $('go').classList.add('stop');
+  counter.reset(); xs = null; sigFilter.reset(); sizeHist = {}; $('count').textContent = '0'; setStart = performance.now(); stat = newStat(setStart / 1000);
+  countdown(facing === 'environment' ? 6 : 3);
 }
 function countdown(n) {
-  const el = $('cdown'); el.hidden = false; el.textContent = String(n); tone(660, 0.1);
-  if (n > 1) setTimeout(() => countdown(n - 1), 1000); else setTimeout(() => { el.hidden = true; counter.peak = null; tone(990, 0.2); }, 1000);
+  const el = $('cdown'); if (!running) { el.hidden = true; return; }
+  el.hidden = false; el.textContent = String(n); tone(660, 0.1);
+  if (n > 1) setTimeout(() => countdown(n - 1), 1000);
+  else setTimeout(() => { el.hidden = true; if (!running) return; counter.peak = null; tone(990, 0.2); buzz(recState === 'ok' ? [140] : [50, 40, 50]); }, 1000);
 }
 function stop() {
-  running = false; cancelAnimationFrame(raf); saveSet(); syncNow(); $('fps').textContent = '';
-  if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
-  try { window.__wl && window.__wl.release(); } catch (e) {}
-  $('go').textContent = 'Start'; $('go').classList.remove('stop'); $('gauge').hidden = true; $('glabDown').hidden = true;
-  chips(counter.reps ? [['Satz gespeichert: ' + counter.reps + ' Wiederholungen', 'good']] : []);
+  running = false; $('cdown').hidden = true;
+  const e = saveSet(); syncNow();
+  $('go').textContent = 'Start'; $('go').classList.remove('stop');
+  if (e) { showAfter(e); savedMsg = 'Satz gespeichert: ' + e.n + (e.w ? ' mit ' + e.w + ' kg' : ''); savedMsgUntil = performance.now() + 4000; }
   renderHist();
 }
 
@@ -604,18 +691,18 @@ $('go').onclick = () => running ? stop() : start();
 $('reset').onclick = () => { counter.reset(); xs = null; $('count').textContent = '0'; renderHist(); };
 $('depth').onclick = e => { const b = e.target.closest('button'); if (!b) return; depthKey = b.dataset.v; store.set('pu.depth', depthKey); applyDepth(); };
 $('calib').onclick = () => {
-  if (!running) { showErr('Erst auf Start drücken, dann kalibrieren.'); return; }
+  if (!camOn) { showErr('Die Kamera ist aus. Drück zuerst auf Start.'); return; }
   showErr(''); calib = { v: [], end: performance.now() / 1000 + 8 }; tone(660, 0.1);
 };
 $('mode').onclick = async e => {
   const b = e.target.closest('button'); if (!b || b.dataset.v === mode) return;
   mode = b.dataset.v; store.set('pu.mode', mode); applyMode();
-  if (mode === 'floor' && facing !== 'user') { facing = 'user'; store.set('pu.facing', facing); if (running) { try { await startCamera(); } catch (err) {} } }
+  if (mode === 'floor' && facing !== 'user') { facing = 'user'; store.set('pu.facing', facing); if (camOn) { try { await ensureCamera(); } catch (err) { showErr(camErr(err)); } } }
 };
 $('goal').onchange = () => { goal = Math.max(0, Math.min(999, +$('goal').value || 0)); store.set('pu.goal', goal); goalHit = false; renderHist(); };
 $('goal').value = goal;
 $('exp').onclick = () => {
-  const data = JSON.stringify({ app: 'liegestuetz', v: 1, hist: store.get('pu.hist', []) }, null, 1);
+  const data = JSON.stringify({ app: 'liegestuetz', v: 2, hist: store.get('pu.hist', []), traces: store.get('pu.traces', []) });
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = 'liegestuetze-' + dayKey() + '.json'; document.body.appendChild(a); a.click(); a.remove();
   showErr('');
 };
@@ -624,9 +711,9 @@ $('impf').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
     const j = JSON.parse(await f.text()); if (!j || j.app !== 'liegestuetz' || !Array.isArray(j.hist)) throw 0;
-    const cur = store.get('pu.hist', []), key = x => x.d + '|' + x.n + '|' + x.s;
-    const seen = new Set(cur.map(key)), add = j.hist.filter(x => { if (!x || typeof x.d !== 'string' || !Number.isFinite(x.n) || seen.has(key(x))) return false; seen.add(key(x)); return true; });
-    store.set('pu.hist', cur.concat(add).slice(-400)); renderHist(); showErr('');
+    const cur = store.get('pu.hist', []), merged = mergeHist(cur, j.hist), add = { length: Math.max(0, merged.length - cur.length) };
+    store.set('pu.hist', merged); renderHist(); showErr('');
+    if (Array.isArray(j.traces)) { const have = store.get('pu.traces', []), ids = new Set(have.map(x => x.id)); try { store.set('pu.traces', have.concat(j.traces.filter(x => x && !ids.has(x.id) && Array.isArray(x.tr))).slice(-20)); } catch (x) {} }
     chips([[add.length + ' Sätze geladen', 'good']]);
   } catch (err) { showErr('Diese Datei ist keine gültige Sicherung.'); }
 };
@@ -656,12 +743,38 @@ syncUi(); if (syncCfg) setTimeout(() => syncNow(), 1200);
 $('snd').onclick = () => { sound = !sound; store.set('pu.sound', sound); setTog('snd', sound); };
 $('voice').onclick = () => { voice = !voice; store.set('pu.voice', voice); setTog('voice', voice); if (voice) say('Ok'); };
 $('plank').onclick = () => { plank = !plank; store.set('pu.plank', plank); setTog('plank', plank); };
-$('flip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; store.set('pu.facing', facing); if (running) { try { await startCamera(); } catch (e) { showErr('Kamera konnte nicht gewechselt werden.'); } } };
+$('flip').onclick = async () => {
+  facing = facing === 'user' ? 'environment' : 'user'; store.set('pu.facing', facing); showErr('');
+  if (facing === 'environment' && mode === 'floor') { mode = 'side'; store.set('pu.mode', mode); applyMode(); }
+  try { await ensureCamera(); } catch (e) { showErr(camErr(e)); }
+  if (facing === 'environment') chips([['Hintere Kamera · stell dich ins Bild, es vibriert bei „erkannt“', '']]);
+};
 $('model').value = String(store.get('pu.model2', 0));
 $('model').onchange = () => { store.set('pu.model2', +$('model').value); if (pose) pose.setOptions({ modelComplexity: +$('model').value }); };
-document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && running && window.__wl) { try { window.__wl = await navigator.wakeLock.request('screen'); } catch (e) {} } });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !camOn) return;
+  acquireWL();
+  if (!camLive()) { stream = null; ensureCamera().catch(e => { releaseCamera(); showErr(camErr(e)); }); }
+  else startLoop();
+});
+$('vib').onclick = () => { vib = !vib; store.set('pu.vib', vib); setTog('vib', vib); if (vib) buzz(60); };
+$('wt').value = store.get('pu.weight', 0) || 0;
+const setW = v => { v = Math.max(0, Math.min(200, Math.round(v * 2) / 2)); $('wt').value = v; store.set('pu.weight', v); };
+$('wt').onchange = () => setW(+$('wt').value || 0);
+$('wtm').onclick = () => setW((+$('wt').value || 0) - 2.5);
+$('wtp').onclick = () => setW((+$('wt').value || 0) + 2.5);
+$('bw').value = store.get('pu.bw', 0) || '';
+$('bw').onchange = () => { const v = Math.max(0, Math.min(300, +$('bw').value || 0)); store.set('pu.bw', v); $('bw').value = v || ''; };
+$('afterOk').onclick = () => {
+  const v = Math.max(0, Math.min(999, Math.round(+$('trueN').value)));
+  const h = store.get('pu.hist', []), e = h.find(x => x.id === lastSetId);
+  if (e && Number.isFinite(v)) { e.ta = v; store.set('pu.hist', h); syncNow(); }
+  $('after').hidden = true; chips([['Danke, das hilft der Erkennung' + (e && e.ta !== e.n ? ' (Abweichung ' + (e.ta - e.n > 0 ? '+' : '') + (e.ta - e.n) + ')' : ''), 'good']]);
+};
+// open the camera as soon as the app opens
+(async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
 renderHist();
-const APP_V = '7';
+const APP_V = '8';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
