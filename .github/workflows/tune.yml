@@ -1,0 +1,27 @@
+name: tune
+on:
+  schedule: [{ cron: '23 3 * * *' }]
+  workflow_dispatch:
+  push:
+    branches: [logs]
+    paths: ['logs/**']
+permissions:
+  contents: write
+concurrency: { group: tune, cancel-in-progress: true }
+jobs:
+  tune:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, path: app }
+      - uses: actions/checkout@v4
+        with: { ref: logs, path: data }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node app/tools/tune.js data/logs data/params.json
+      - name: commit params.json
+        working-directory: data
+        run: |
+          git config user.name tune-bot; git config user.email tune-bot@users.noreply.github.com
+          git add params.json
+          if git diff --cached --quiet -I'"updated"'; then echo unchanged; else git commit -m "params: update" && git push; fi
