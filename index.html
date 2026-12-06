@@ -166,14 +166,37 @@ button,select,.num,.goal input,#tok,#logtok{border-radius:6px}
 /* HIG: increased contrast = solid surfaces, defined edges, stronger text */
 @media(prefers-contrast:more){:root{--mute:light-dark(#3a3a3a,#d0d0d0);--line:light-dark(#8a8a8a,#8a8a8a)}.card,.after{border:1px solid var(--line)}.tabbar,.chip{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}}
 @media(prefers-reduced-transparency:reduce){.tabbar,.chip{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}}
-@media(prefers-reduced-motion:reduce){.count,.gauge i,.stage,.tog::after{transition:none}}
+
+/* ---- motion: short, springy, interruptible; only transform/opacity ---- */
+:root{--spring:cubic-bezier(.3,1.35,.5,1);--out:cubic-bezier(.2,.8,.2,1)}
+@keyframes tabIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes cardIn{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes repPop{0%{transform:scale(1)}30%{transform:scale(1.16)}100%{transform:scale(1)}}
+@keyframes missShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@keyframes tick{from{opacity:0;transform:scale(1.35)}to{opacity:1;transform:scale(1)}}
+@keyframes slideUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.tab:not([hidden])>*{animation:cardIn .34s var(--out) both}
+.tab:not([hidden])>*:nth-child(2){animation-delay:.04s}.tab:not([hidden])>*:nth-child(3){animation-delay:.08s}.tab:not([hidden])>*:nth-child(4){animation-delay:.12s}.tab:not([hidden])>*:nth-child(5){animation-delay:.16s}
+.count{transform-origin:12% 40%}
+.count.pop{animation:repPop .34s var(--spring)}
+.count.miss{animation:missShake .3s var(--out)}
+.cdown.tick{animation:tick .45s var(--spring)}
+.after:not([hidden]){animation:slideUp .32s var(--spring)}
+#go,#reset,.tabbar button,.seg button,.step{transition:transform .14s var(--out),opacity .14s,background-color .2s,color .2s}
+#go:active,#reset:active{transform:scale(.97);opacity:1}
+.tabbar button svg{transition:transform .3s var(--spring)}
+.tabbar button[aria-pressed=true] svg{transform:translateY(-1px) scale(1.1)}
+.tog::after{transition:background-position .28s var(--spring),background-color .2s}
+.week i{transition:height .5s var(--out);}
+.bar i{transition:width .5s var(--out)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}.tab:not([hidden])>*{animation:none}}
 </style>
 </head>
 <body>
 <div class="app">
   <header>
     <h1>Liegestütze</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v27</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v28</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -950,7 +973,7 @@ async function start() {
 }
 function countdown(n) {
   const el = $('cdown'); if (!running) { el.hidden = true; return; }
-  el.hidden = false; el.textContent = String(n); tone(660, 0.1);
+  el.hidden = false; el.textContent = String(n); el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); tone(660, 0.1);
   if (n > 1) setTimeout(() => countdown(n - 1), 1000);
   else setTimeout(() => { el.hidden = true; if (!running) return; counter.peak = null; tone(990, 0.2); buzz(recState === 'ok' ? [140] : [50, 40, 50]); }, 1000);
 }
@@ -1084,7 +1107,7 @@ $('tabbar').onclick = e => { const b = e.target.closest('button'); if (b) showTa
 showTab('train');
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '27';
+const APP_V = '28';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
