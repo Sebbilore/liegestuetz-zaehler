@@ -1,0 +1,36 @@
+{
+ "v": 1,
+ "updated": "2026-12-06T12:10:48.630Z",
+ "groups": {
+  "s-u": {
+   "n": 1,
+   "params": {
+    "depth": 0.25,
+    "rise": 0.35,
+    "minRise": 0.07,
+    "tempo": 0.6,
+    "fast": 0.25,
+    "minCut": 8,
+    "beta": 2
+   },
+   "before": 1,
+   "after": 1,
+   "accepted": false
+  },
+  "f-u": {
+   "n": 1,
+   "params": {
+    "depth": 0.33,
+    "rise": 0.35,
+    "minRise": 0.07,
+    "tempo": 0.6,
+    "fast": 0.25,
+    "minCut": 8,
+    "beta": 2
+   },
+   "before": 0,
+   "after": 0,
+   "accepted": false
+  }
+ }
+}
