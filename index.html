@@ -81,14 +81,48 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 .step{min-width:44px;padding:0}
 .err{background:var(--bad);color:#fff;padding:10px 12px;border-radius:10px;font-size:15px}
 @media(min-width:900px) and (min-aspect-ratio:4/3){html,body{height:100%;overflow:hidden}.app{height:100svh;min-height:0;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}header{grid-column:1/-1}.stage{height:auto}.panel{align-content:start;overflow:auto;min-height:0}}
-@media(prefers-reduced-motion:reduce){.count,.gauge i{transition:none}}
+
+/* ---- v22 look: calm cards, big start button, bottom tab bar ---- */
+:root{--r:18px;--panel2:light-dark(#f7f6f2,#232724)}
+body{font-size:16px;-webkit-font-smoothing:antialiased}
+.app{gap:12px;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+header{align-items:center;padding:2px 2px 0}
+h1{font-size:clamp(22px,5vw,28px);letter-spacing:.01em}
+.today{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:14px}
+.stage{border-radius:var(--r);height:clamp(280px,50svh,560px);transition:height .25s ease;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.stage.mini{height:116px}
+.stage.mini .count{font-size:64px;top:0}
+.stage.mini .intro,.stage.mini .gauge,.stage.mini .glab,.stage.mini .trace{display:none}
+.panel{gap:12px}
+.tab{display:grid;gap:12px;align-content:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:10px}
+.card h2{margin:0;font:700 13px/1 Barlow,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--mute)}
+#tab-train>.after{padding:12px 14px}
+#setCard .row{justify-content:space-between}
+#go{min-height:64px;border-radius:20px;font-size:21px;letter-spacing:.02em;box-shadow:0 8px 22px rgba(255,90,31,.32)}
+#go.stop{box-shadow:none}
+#reset{min-height:64px;border-radius:20px;flex:0 0 auto}
+.seg{border-radius:12px;background:var(--panel2);padding:3px;gap:2px;border:0}
+.seg button{border-radius:9px;min-height:40px;background:transparent;border:0;flex:1}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+button,select{border-radius:12px}
+.after{border-radius:var(--r)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;gap:2px;padding:6px max(8px,env(safe-area-inset-left,0px)) calc(6px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border-top:1px solid var(--line)}
+.tabbar button{flex:1;display:grid;justify-items:center;gap:2px;min-height:52px;border:0;background:transparent;color:var(--mute);font-size:12px;font-weight:600;padding:4px 2px}
+.tabbar button i{font-style:normal;font-size:19px;line-height:1}
+.tabbar button[aria-pressed=true]{color:var(--hot)}
+details summary{font-size:15px}
+.hist span{background:var(--panel2);border-radius:999px;padding:3px 10px}
+.num,.goal input{border-radius:12px}
+@media(min-width:900px) and (min-aspect-ratio:4/3){.app{padding-bottom:10px}.tabbar{position:static;order:-1;border:0;background:none;backdrop-filter:none;padding:0 0 8px}.panel{grid-row:2}.stage.mini{height:auto}.stage.mini .intro,.stage.mini .gauge,.stage.mini .trace{display:grid}.stage.mini .count{font-size:clamp(96px,22vw,200px)}}
+@media(prefers-reduced-motion:reduce){.count,.gauge i,.stage{transition:none}}
 </style>
 </head>
 <body>
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v21</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v22</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -141,6 +175,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
   </div>
 
   <div class="panel">
+    <div class="tab" id="tab-train" role="tabpanel">
     <div id="err" class="err" hidden></div>
     <div class="row">
       <button id="go">Start</button>
@@ -153,6 +188,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
       <button id="afterOk">Bestätigen</button>
       <span class="lbl" id="afterLog" style="flex-basis:100%"></span>
     </div>
+    <div class="card" id="setCard">
     <div class="row">
       <label class="lbl" for="wt">Zusatzgewicht</label>
       <button class="step" id="wtm" aria-label="Weniger Gewicht">−</button>
@@ -163,8 +199,8 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
     <div class="row">
       <span class="lbl">Handy</span>
       <div class="seg" id="mode">
-        <button data-v="floor" aria-pressed="true">Liegt unter mir</button>
-        <button data-v="side" aria-pressed="false">Steht daneben</button>
+        <button data-v="floor" aria-pressed="true">Unter mir</button>
+        <button data-v="side" aria-pressed="false">Daneben</button>
       </div>
     </div>
     <div class="row">
@@ -176,22 +212,29 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
       </div>
       <button id="calib" title="2 saubere Wiederholungen machen, die App stellt sich darauf ein">Kalibrieren</button>
     </div>
-    <div class="row">
-      <button class="tog" id="snd" aria-pressed="true">Ton</button>
-      <button id="tsnd">Ton testen</button>
-      <button class="tog" id="mix" aria-pressed="true" title="Spotify & Co. laufen weiter. Die Töne sind dann leiser/stumm, wenn der Klingeln-Schalter aus ist.">Musik weiterlaufen</button>
-      <button class="tog" id="vib" aria-pressed="true">Vibration</button>
-      <button class="tog" id="voice" aria-pressed="false">Zahl ansagen</button>
-      <button id="flip">Kamera wechseln</button>
+      <div class="row"><button id="flip">Kamera wechseln</button></div>
     </div>
+    </div>
+    <div class="tab" id="tab-log" role="tabpanel" hidden>
+      <section class="card"><h2>Ziel &amp; heute</h2>
     <div class="goal">
-      <label class="lbl" for="goal">Tagesziel</label>
+      <label class="lbl" for="goal">Tagesziel (Wdh.)</label>
       <input id="goal" type="number" inputmode="numeric" min="0" max="999" value="50">
       <div class="bar" aria-hidden="true"><i id="goalbar"></i></div>
     </div>
     <div class="hist" id="hist"></div>
-    <details id="plan">
-      <summary>Trainingsplan</summary>
+      </section>
+      <section class="card"><h2>Letzte 7 Tage (Wdh.)</h2>
+    <div class="week" style="margin-bottom:10px" id="week" aria-label="Letzte 7 Tage"></div>
+      </section>
+      <section class="card"><h2>Genauigkeit je Einstellung</h2>
+      <p class="note" style="margin:0">Aus „Wirklich gemacht“ nach jedem Satz.</p>
+      <div id="acc" class="note" style="margin:0 0 10px">Noch keine bestätigten Sätze.</div>
+      </section>
+    </div>
+    <div class="tab" id="tab-plan" role="tabpanel" hidden>
+      <section class="card"><h2>Trainingsplan</h2>
+    <div id="plan">
       <div class="row" style="margin:8px 0">
         <div class="seg" id="planKind"><button data-v="bw" aria-pressed="true">Ohne Gewicht</button><button data-v="wt" aria-pressed="false">Mit Gewicht</button></div>
       </div>
@@ -200,9 +243,45 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
         <span class="row" id="planKgWrap" hidden><label class="lbl" for="planKg">mit</label><input class="num" id="planKg" type="number" inputmode="decimal" min="0.5" max="200" step="0.5"><span class="lbl">kg</span></span>
       </div>
       <div id="planOut" class="note" style="color:var(--ink)"></div>
-    </details>
-    <details>
-      <summary>Mehr Einstellungen</summary>
+    </div>
+      </section>
+    </div>
+    <div class="tab" id="tab-set" role="tabpanel" hidden>
+      <section class="card"><h2>Ton &amp; Vibration</h2>
+      <div class="row">
+      <button class="tog" id="snd" aria-pressed="true">Ton</button>
+      <button id="tsnd">Ton testen</button>
+      <button class="tog" id="mix" aria-pressed="true" title="Spotify & Co. laufen weiter. Die Töne sind dann leiser/stumm, wenn der Klingeln-Schalter aus ist.">Musik weiterlaufen</button>
+      <button class="tog" id="vib" aria-pressed="true">Vibration</button>
+      <button class="tog" id="voice" aria-pressed="false">Zahl ansagen</button>
+      </div>
+      <p class="note" id="vibNote" hidden>Dein Browser kann nicht vibrieren (iPhone). Du bekommst stattdessen Töne.</p>
+      </section>
+      <section class="card"><h2>Kamera &amp; Erkennung</h2>
+      <div class="row" style="margin-top:8px">
+        <label class="lbl" for="bw">Dein Körpergewicht (optional)</label>
+        <input id="bw" class="num" type="number" inputmode="decimal" min="0" max="300" step="0.5" style="width:84px"><span class="lbl">kg</span>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="lbl" for="fpsmode">Bildrate im Satz</label>
+        <select id="fpsmode">
+          <option value="max">Schnell (bis 60, empfohlen)</option>
+          <option value="eco">Sparsam (30)</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="lbl" for="model">Genauigkeit</label>
+        <select id="model">
+          <option value="0">Schnell (empfohlen)</option>
+          <option value="1">Genauer, aber langsamer</option>
+        </select>
+        <button class="tog" id="keepcam" aria-pressed="true" title="Aus: die Kamera (und das Kamera-Symbol von iOS) verschwindet nach jedem Satz. Start schaltet sie wieder an.">Kamera zwischen Sätzen an</button>
+        <button class="tog" id="plank" aria-pressed="false" title="Zählt nur, wenn Schultern und Hüfte ungefähr waagerecht sind. Nur bei seitlicher Kamera sinnvoll.">Körperhaltung prüfen</button>
+      </div>
+      <div class="row" style="margin:8px 0 0"><button class="tog" id="learned" aria-pressed="true">Gelernte Werte nutzen</button></div>
+      <p class="note" id="learnedNote" style="margin:4px 0 8px"></p>
+      </section>
+      <section class="card"><h2>Daten &amp; Abgleich</h2>
       <div class="row" style="margin:8px 0">
         <button id="exp">Sätze sichern</button>
         <button id="imp">Sätze laden</button>
@@ -235,37 +314,19 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
         <div class="row" id="logOnRow" hidden><button id="logNow">Jetzt hochladen</button><button id="logDel">Trennen</button></div>
         <p class="note" id="logMsg" style="margin:6px 0 0"></p>
       </div>
-      <p class="note" style="margin:8px 0 4px"><b>Deine Genauigkeit je Einstellung</b> (aus „Wirklich gemacht“)</p>
-      <div id="acc" class="note" style="margin:0 0 10px">Noch keine bestätigten Sätze.</div>
-      <p class="note" style="margin:8px 0 4px">Letzte 7 Tage (Wiederholungen)</p>
-    <div class="week" style="margin-bottom:10px" id="week" aria-label="Letzte 7 Tage"></div>
-      <div class="row" style="margin-top:8px">
-        <label class="lbl" for="bw">Dein Körpergewicht (optional)</label>
-        <input id="bw" class="num" type="number" inputmode="decimal" min="0" max="300" step="0.5" style="width:84px"><span class="lbl">kg</span>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <label class="lbl" for="fpsmode">Bildrate im Satz</label>
-        <select id="fpsmode">
-          <option value="max">Schnell (bis 60, empfohlen)</option>
-          <option value="eco">Sparsam (30)</option>
-        </select>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <label class="lbl" for="model">Genauigkeit</label>
-        <select id="model">
-          <option value="0">Schnell (empfohlen)</option>
-          <option value="1">Genauer, aber langsamer</option>
-        </select>
-        <button class="tog" id="keepcam" aria-pressed="true" title="Aus: die Kamera (und das Kamera-Symbol von iOS) verschwindet nach jedem Satz. Start schaltet sie wieder an.">Kamera zwischen Sätzen an</button>
-        <button class="tog" id="plank" aria-pressed="false" title="Zählt nur, wenn Schultern und Hüfte ungefähr waagerecht sind. Nur bei seitlicher Kamera sinnvoll.">Körperhaltung prüfen</button>
-      </div>
-      <div class="row" style="margin:8px 0 0"><button class="tog" id="learned" aria-pressed="true">Gelernte Werte nutzen</button></div>
-      <p class="note" id="learnedNote" style="margin:4px 0 8px"></p>
-      <p class="note" id="vibNote" hidden>Dein Browser kann nicht vibrieren (iPhone). Du bekommst stattdessen Töne.</p>
+      </section>
+      <section class="card"><h2>Hinweise</h2>
       <p class="note">Zu jedem Satz speichert die App Gewicht, Modus, Kamera, Tempo und den Signalverlauf der letzten 20 Sätze. „Sätze sichern“ enthält das alles, damit die Erkennung damit verbessert werden kann. Es sind keine Bilder dabei.</p>
       <p class="note">Liegt das Handy unter dir, zählt die App über deine Größe im Bild (Schulterbreite, Kopf) und die Abdunklung, wenn du ganz nah bist. Steht es daneben, über Ellbogenwinkel und Schulterhöhe. Bei „zu flach“ war die Bewegung zu kurz für die gewählte Tiefe. Alles läuft auf deinem Gerät, kein Bild wird hochgeladen.</p>
-    </details>
+      </section>
+    </div>
   </div>
+  <nav class="tabbar" id="tabbar" aria-label="Bereiche">
+    <button data-t="train" aria-pressed="true"><i>●</i>Training</button>
+    <button data-t="log" aria-pressed="false"><i>▤</i>Verlauf</button>
+    <button data-t="plan" aria-pressed="false"><i>◎</i>Plan</button>
+    <button data-t="set" aria-pressed="false"><i>⚙</i>Einstellungen</button>
+  </nav>
 </div>
 
 <script src="mp/pose.js"></script>
@@ -959,9 +1020,19 @@ $('logDel').onclick = () => { logCfg = null; try { localStorage.removeItem('pu.l
 logUi(); if (logCfg) setTimeout(() => logFlush(), 2500);
 // open the camera as soon as the app opens
 (async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
+
+/* ---------- Tabs ---------- */
+function showTab(t) {
+  document.querySelectorAll('.tab').forEach(x => { x.hidden = x.id !== 'tab-' + t; });
+  document.querySelectorAll('#tabbar button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
+  $('stage').classList.toggle('mini', t !== 'train'); store.set('pu.tab', t);
+  if (t === 'train') window.scrollTo(0, 0);
+}
+$('tabbar').onclick = e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); };
+showTab('train');
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '21';
+const APP_V = '22';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
