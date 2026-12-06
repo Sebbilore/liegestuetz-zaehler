@@ -88,7 +88,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v18</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v19</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -677,20 +677,42 @@ function releaseCamera() {
   recState = 'none'; chipsKey = ''; chips([['Kamera pausiert · tippe auf Start', '']]);
 }
 let fpsN = 0, fpsT = 0;
-function nextFrame(fn) { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(fn); else raf = requestAnimationFrame(fn); }
+// requestVideoFrameCallback never fires when the video stops delivering frames, so a timer is the fallback that keeps the loop alive
+function nextFrame(fn) {
+  let done = false; const once = () => { if (done) return; done = true; clearTimeout(nfTimer); fn(); };
+  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(once); else raf = requestAnimationFrame(once);
+  nfTimer = setTimeout(once, 250);
+}
+// Watchdog: video paused by the OS, loop stalled, or camera track ended/frozen -> recover instead of showing a frozen picture
+let wdVidT = -1, wdSince = 0, wdRestarts = 0;
+setInterval(async () => {
+  if (!camOn || document.hidden || camPromise) return;
+  const now = performance.now() / 1000;
+  if (video.paused && stream) video.play().catch(() => {});
+  if (busy && now - busyAt > 4) { loopGen++; startLoop(); return; }   // model call hung
+  if (now - loopTick > 2) { loopGen++; startLoop(); return; }
+  const tr = stream && stream.getVideoTracks()[0], dead = !tr || tr.readyState !== 'live';
+  if (video.currentTime !== wdVidT) { wdVidT = video.currentTime; wdSince = now; }
+  if (dead || now - wdSince > 3) {
+    if (wdRestarts++ > 5) return;
+    wdSince = now;
+    try { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; camFacing = null; await ensureCamera(); wdRestarts = 0; } catch (e) { showErr(camErr(e)); }
+  }
+}, 1000);
+let loopTick = 0, nfTimer = 0, busyAt = 0;
 async function loop(g) {
   if (g !== loopGen || !camOn) return;
-  const tn = performance.now() / 1000;
+  const tn = performance.now() / 1000; loopTick = tn;
   const gap = (running || calib) ? (fpsMode === 'eco' ? 0.028 : 0) : (recState === 'ok' ? 0.2 : 0.5);   // idle: 5 or 2 model calls per second
   if (video.readyState >= 2 && !busy && tn - lastInfer >= gap) {
     if (cv.width !== video.videoWidth) { cv.width = video.videoWidth; cv.height = video.videoHeight; }
-    busy = true;
+    busy = true; busyAt = tn;
     const t = performance.now() / 1000;                 // time stamp = moment the frame is handed to the model
     lastInfer = t;
     try { await pose.send({ image: video }); } catch (e) { console.warn(e); }
     busy = false;
     if (g !== loopGen || !camOn) return;
-    frame(latest, t);
+    try { frame(latest, t); } catch (e) { console.warn('frame', e); }   // an error in one frame must never stop the loop
     if (g !== loopGen || !camOn) return;
     fpsN++; if (t - fpsT >= 1) { $('fps').textContent = Math.round(fpsN / (t - fpsT)) + ' FPS'; fpsN = 0; fpsT = t; }
   }
@@ -879,7 +901,7 @@ logUi(); if (logCfg) setTimeout(() => logFlush(), 2500);
 (async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '18';
+const APP_V = '19';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
