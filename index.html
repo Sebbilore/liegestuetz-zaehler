@@ -88,7 +88,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v19</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v20</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -189,6 +189,17 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
       <div class="bar" aria-hidden="true"><i id="goalbar"></i></div>
     </div>
     <div class="hist" id="hist"></div>
+    <details id="plan">
+      <summary>Trainingsplan</summary>
+      <div class="row" style="margin:8px 0">
+        <div class="seg" id="planKind"><button data-v="bw" aria-pressed="true">Ohne Gewicht</button><button data-v="wt" aria-pressed="false">Mit Gewicht</button></div>
+      </div>
+      <div class="row" style="margin:8px 0">
+        <label class="lbl" for="planT">Ziel am Stück</label><input class="num" id="planT" type="number" inputmode="numeric" min="2" max="500">
+        <span class="row" id="planKgWrap" hidden><label class="lbl" for="planKg">mit</label><input class="num" id="planKg" type="number" inputmode="decimal" min="0.5" max="200" step="0.5"><span class="lbl">kg</span></span>
+      </div>
+      <div id="planOut" class="note" style="color:var(--ink)"></div>
+    </details>
     <details>
       <summary>Mehr Einstellungen</summary>
       <div class="row" style="margin:8px 0">
@@ -417,11 +428,56 @@ function renderHist() {
   const tot = today.reduce((a, s) => a + s.n, 0) + (running ? counter.reps : 0);
   $('todayN').textContent = String(tot);
   $('goalbar').style.width = (goal > 0 ? Math.min(100, tot / goal * 100) : 0) + '%';
-  renderWeek();
+  renderWeek(); renderPlan();
   const el = $('hist'); el.textContent = '';
   if (!today.length) { const s = document.createElement('span'); s.textContent = 'Noch kein Satz heute.'; el.appendChild(s); return; }
   today.slice(-6).forEach((s, i, arr) => { const sp = document.createElement('span'); sp.textContent = 'Satz ' + (today.length - arr.length + i + 1) + ': ' + s.n + (s.w ? ' · +' + s.w + ' kg' : ''); el.appendChild(sp); });
 }
+/* ---------- Trainingsplan ---------- */
+// Goal = reps in one set. The plan adapts to your best set (also weighted) and grows about 12 % per week; three session types rotate.
+let plan = store.get('pu.plan', { kind: 'bw', bw: { t: 100 }, wt: { t: 20, kg: 10 } });
+const planSave = () => store.set('pu.plan', plan);
+function planBest(kind, kg) {
+  let b = 0, est = false;
+  for (const e of store.get('pu.hist', [])) { const n = Number.isFinite(e.ta) ? e.ta : e.n; if (!(n > 0)) continue; if (kind === 'bw' ? !e.w : e.w >= kg * 0.9) b = Math.max(b, n); }
+  if (kind === 'wt' && !b) { for (const e of store.get('pu.hist', [])) if (!e.w) b = Math.max(b, Number.isFinite(e.ta) ? e.ta : e.n); b = Math.round(b * 0.6); est = b > 0; }
+  return { best: b, est };
+}
+function planSteps(best, t) { const out = []; let m = Math.max(1, best); while (m < t && out.length < 80) { m = Math.min(t, Math.max(m + 1, Math.ceil(m * 1.12))); out.push(m); } return out; }
+function planSession(L, idx) {
+  const r = f => Math.max(1, Math.round(L * f));
+  if (idx === 0) return { name: 'Volumen', sets: [r(.6), r(.6), r(.6), r(.6), r(.6)], rest: 75 };
+  if (idx === 1) return { name: 'Kraft', sets: [r(.75), r(.75), r(.75), r(.75)], rest: 120 };
+  return { name: 'Test', sets: [r(.7), r(.7), 'max'], rest: 120, maxTo: L + 1 };
+}
+function renderPlan() {
+  const el = $('planOut'); if (!el) return; el.textContent = '';
+  const kind = plan.kind, P = plan[kind], wt = kind === 'wt';
+  document.querySelectorAll('#planKind button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === kind)));
+  $('planKgWrap').hidden = !wt; if (document.activeElement !== $('planT')) $('planT').value = P.t; if (wt && document.activeElement !== $('planKg')) $('planKg').value = P.kg;
+  const add = (t, b) => { const d = document.createElement('div'); d.style.margin = '4px 0'; if (b) { const x = document.createElement('b'); x.textContent = b; d.appendChild(x); d.appendChild(document.createTextNode(t)); } else d.textContent = t; el.appendChild(d); return d; };
+  const { best, est } = planBest(kind, P.kg), t = Math.max(2, +P.t || 2);
+  if (!best) { add(wt ? 'Mach einen Satz ohne oder mit Gewicht, dann steht hier dein Plan.' : 'Mach einen ersten Satz bis zum Limit. Danach erstellt die App deinen Plan aus deinem Bestwert.'); return; }
+  add(' ' + best + ' Wdh.' + (est ? ' (geschätzt, 60 % deines Bestwerts ohne Gewicht, bis du einen Satz mit Gewicht gemacht hast)' : ''), 'Bestwert' + (wt ? ' mit ' + P.kg + ' kg:' : ':'));
+  if (best >= t) { add('Ziel erreicht. Setz dir ein neues, höheres Ziel.', '🎉 '); return; }
+  const steps = planSteps(best, t), L = best;
+  add(' ' + steps[0] + ' Wdh. am Stück. Bis zum Ziel etwa ' + steps.length + (steps.length === 1 ? ' Woche' : ' Wochen') + ' bei 3 Einheiten pro Woche.', 'Nächstes Etappenziel:');
+  // which session type is next: count days with a matching set in the last 7 days (not today)
+  const match = e => wt ? e.w >= P.kg * 0.9 : !e.w, h = store.get('pu.hist', []).filter(match), today = dayKey();
+  const days = new Set(h.filter(e => e.d !== today && Date.now() - e.id < 7 * 864e5).map(e => e.d));
+  const ses = planSession(L, days.size % 3), done = h.filter(e => e.d === today).length;
+  add(' ' + ses.name + ', Pause ' + ses.rest + ' s zwischen den Sätzen', 'Heute:');
+  const ul = document.createElement('div'); ul.className = 'hist'; ul.style.margin = '4px 0';
+  ses.sets.forEach((x, i) => { const sp = document.createElement('span'); sp.textContent = (i < done ? '✓ ' : i === done ? '→ ' : '') + 'Satz ' + (i + 1) + ': ' + (x === 'max' ? 'bis zum Limit (Ziel ' + ses.maxTo + ')' : x + ' Wdh.'); if (i === done) sp.style.color = 'var(--ink)'; ul.appendChild(sp); });
+  el.appendChild(ul);
+  if (done >= ses.sets.length) add('Heute geschafft. Gut gemacht!');
+  const road = steps.slice(0, 8).map((m, i) => 'W' + (i + 1) + ': ' + m).join(' · ') + (steps.length > 8 ? ' · … · W' + steps.length + ': ' + t : '');
+  const d = add(road, 'Fahrplan: '); d.className = 'note';
+  add('Richtwert aus einer einfachen Formel (+12 % pro Woche, drei Einheiten wechseln sich ab), keine Trainingsberatung. Bei Schmerzen oder Überlastung lieber eine Pause. Der Plan passt sich an, sobald dein Bestwert steigt.').className = 'note';
+}
+$('planKind').onclick = e => { const b = e.target.closest('button'); if (!b) return; plan.kind = b.dataset.v; planSave(); renderPlan(); };
+$('planT').oninput = () => { const v = Math.max(2, Math.min(500, Math.round(+$('planT').value) || 0)); if (v >= 2) { plan[plan.kind].t = v; planSave(); renderPlan(); } };
+$('planKg').oninput = () => { const v = Math.max(0.5, Math.min(200, Math.round(+$('planKg').value * 2) / 2 || 0)); if (v >= 0.5) { plan.wt.kg = v; planSave(); renderPlan(); } };
 /* ---------- Online log: one file per set in the public repo, branch "logs" ---------- */
 const LOG_REPO = '/repos/Sebbilore/liegestuetz-zaehler';
 let logCfg = store.get('pu.log', null), logBusy = false;
@@ -901,7 +957,7 @@ logUi(); if (logCfg) setTimeout(() => logFlush(), 2500);
 (async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '19';
+const APP_V = '20';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
