@@ -196,7 +196,7 @@ button,select,.num,.goal input,#tok,#logtok{border-radius:6px}
 <div class="app">
   <header>
     <h1>Liegestütze</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v30</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v31</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -222,7 +222,7 @@ button,select,.num,.goal input,#tok,#logtok{border-radius:6px}
       <ol>
         <li>Handy flach unter dein Gesicht oder deine Brust legen. Selfie-Kamera: Display nach oben. Rückkamera: Display nach unten, du merkst „erkannt“ per Vibration und Ton.</li>
         <li>Die App zählt, wie nah du der Kamera kommst. Je tiefer du gehst, desto größer wirst du im Bild.</li>
-        <li>„Start“ drücken, in Position gehen, nach dem Countdown loslegen. Am Anfang einmal „Kalibrieren“ macht es am genauesten.</li>
+        <li>„Start“ drücken, in Position gehen, nach dem Countdown loslegen. Die App stellt sich von selbst auf deine Tiefe ein (Kalibrieren geht trotzdem).</li>
       </ol>
       </div>
       <div id="introSide" hidden>
@@ -267,7 +267,7 @@ button,select,.num,.goal input,#tok,#logtok{border-radius:6px}
       <ol>
         <li>Handy flach auf den Boden direkt unter die Stange legen, Kamera nach oben (Selfie-Kamera: Display nach oben).</li>
         <li>Die App misst, wie groß Schultern und Kopf im Bild sind. Beim Hochziehen wirst du kleiner, beim Absenken wieder größer.</li>
-        <li>Am Anfang einmal „Kalibrieren“ und 2 saubere Klimmzüge machen. Schultern müssen im Bild bleiben.</li>
+        <li>Die App stellt sich von selbst auf deine Tiefe ein, „Kalibrieren“ geht trotzdem. Schultern müssen im Bild bleiben.</li>
       </ol>
     </div>
     <div id="introMotion" hidden class="intro-extra">
@@ -402,7 +402,7 @@ button,select,.num,.goal input,#tok,#logtok{border-radius:6px}
         <button class="tog" id="keepcam" aria-pressed="true" title="Aus: die Kamera (und das Kamera-Symbol von iOS) verschwindet nach jedem Satz. Start schaltet sie wieder an.">Kamera zwischen Sätzen an</button>
         <button class="tog" id="plank" aria-pressed="false" title="Zählt nur, wenn Schultern und Hüfte ungefähr waagerecht sind. Nur bei seitlicher Kamera sinnvoll.">Körperhaltung prüfen</button>
       </div>
-      <div class="row" style="margin:8px 0 0"><button class="tog" id="learned" aria-pressed="true">Gelernte Werte nutzen</button></div>
+      <div class="row" style="margin:8px 0 0"><button class="tog" id="learned" aria-pressed="true">Gelernte Werte nutzen</button><button class="tog" id="autoadapt" aria-pressed="true" title="Die App merkt sich, wie tief du wirklich gehst, und stellt die Tiefe leise im Hintergrund nach. Kalibrieren ist dann nicht nötig.">Automatisch anpassen</button></div>
       <p class="note" id="learnedNote" style="margin:4px 0 8px"></p>
       </section>
       <section class="card"><h2>Daten &amp; Abgleich</h2>
@@ -551,6 +551,7 @@ const exHist = () => store.get('pu.hist', []).filter(e => ('pbm'.includes(e.m ||
 DEPTH = DEPTHS[mode];
 let depthKey = store.get('pu.depth', 'normal');
 let calibDepth = store.get('pu.calib.' + mode, null);
+let autoOn = store.get('pu.auto', true), autoAmps = store.get('pu.auto.' + mode, []);
 let sound = store.get('pu.sound', true), voice = store.get('pu.voice', false), plank = store.get('pu.plank', false);
 let facing = store.get('pu.facing', 'user');
 let calibPrev = null, running = false, stream = null, pose = null, ac = null, setStart = 0, raf = 0, lastSeen = 0, calib = null, busy = false;
@@ -566,7 +567,8 @@ const cv = $('cv'), ctx = cv.getContext('2d');
 const video = $('vid'); video.muted = true;
 
 function applyDepth() {
-  counter.depthReq = depthKey === 'calib' && calibDepth ? calibDepth : DEPTH[depthKey] || DEPTH.normal;
+  const fa = autoOn && depthKey !== 'calib' ? autoFactor(autoAmps, DEPTH.normal) : 1;   // background adaptation, keeps Locker/Normal/Streng ratios
+  counter.depthReq = depthKey === 'calib' && calibDepth ? calibDepth : (DEPTH[depthKey] || DEPTH.normal) * fa;
   document.querySelectorAll('#depth button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === depthKey)));
   $('ownDepth').hidden = !calibDepth;
 }
@@ -592,7 +594,7 @@ async function loadParams() {
   } catch (e) {}
 }
 function applyMode() {
-  DEPTH = DEPTHS[mode]; calibDepth = store.get('pu.calib.' + mode, null);
+  DEPTH = DEPTHS[mode]; calibDepth = store.get('pu.calib.' + mode, null); autoAmps = store.get('pu.auto.' + mode, []);
   if (depthKey === 'calib' && !calibDepth) depthKey = 'normal';
   document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === mode)));
   $('introFloor').hidden = mode !== 'floor'; $('introSide').hidden = mode !== 'side'; $('introPull').hidden = mode !== 'pull'; $('introPullB').hidden = mode !== 'pullb'; $('introMotion').hidden = mode !== 'motion';
@@ -849,6 +851,7 @@ function onRep() {
   if (counter.reps % 10 === 0) { tone(880, 0.16, 'sine', 0.4); setTimeout(() => tone(1175, 0.16, 'sine', 0.4), 180); setTimeout(() => tone(1568, 0.35, 'sine', 0.4), 360); buzz([120, 60, 120]); }
   else { tone(1046, 0.13); buzz(40); }
   stat.reps.push(performance.now() / 1000 - stat.t0);
+  if (counter.lastAmp > 0.05) { autoAmps.push(+counter.lastAmp.toFixed(3)); if (autoAmps.length > 30) autoAmps.shift(); store.set('pu.auto.' + mode, autoAmps); applyDepth(); }
   say(counter.reps); renderHist();
   const tot = Number($('todayN').textContent);
   if (goal > 0 && tot >= goal && !goalHit) { goalHit = true; setTimeout(() => { tone(784, 0.15); setTimeout(() => tone(1046, 0.15), 160); setTimeout(() => tone(1568, 0.3), 320); say('Tagesziel geschafft'); }, 250); }
@@ -1209,6 +1212,8 @@ $('keepcam').onclick = () => { camKeep = !camKeep; store.set('pu.camKeep', camKe
 setTog('keepcam', camKeep);
 $('fpsmode').value = fpsMode;
 $('fpsmode').onchange = () => { fpsMode = $('fpsmode').value; store.set('pu.fpsmode', fpsMode); if (camOn && !running) ensureCamera().catch(e => showErr(camErr(e))); };
+$('autoadapt').onclick = () => { autoOn = !autoOn; store.set('pu.auto', autoOn); setTog('autoadapt', autoOn); applyDepth(); };
+setTog('autoadapt', autoOn);
 $('learned').onclick = () => { useLearned = !useLearned; store.set('pu.learned', useLearned); setTog('learned', useLearned); applyLearned(); };
 setTog('learned', useLearned);
 $('vib').onclick = () => { vib = !vib; store.set('pu.vib', vib); setTog('vib', vib); if (vib) buzz(60); };
@@ -1249,7 +1254,7 @@ $('tabbar').onclick = e => { const b = e.target.closest('button'); if (b) showTa
 showTab('train');
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '30';
+const APP_V = '31';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}

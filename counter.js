@@ -46,13 +46,14 @@
       }
       if (x < c.bottom) c.bottom = x;
       if (x > c.bottom + Math.max(K.minRise, d * K.rise)) {
+        const amp = c.peak - c.bottom;
         c.state = 'up'; c.peak = x; c.low = x; c.tUp = t;
         if (t - c.tDown > 0.12 && t - c.lastRep > 0.25) {
           // tempo guard: once your rhythm is known, a rep that follows the last one far too fast is a landmark glitch
           const iv = t - c.lastRep, haveIv = c.reps > 0 && c.ivs.length >= 5, med = haveIv ? c.ivs.slice().sort((a, b) => a - b)[c.ivs.length >> 1] : 0;
           if (haveIv && K.tempo > 0 && iv < K.tempo * med) return null;
           if (c.reps > 0) { c.ivs.push(Math.min(iv, med ? 2.5 * med : iv)); if (c.ivs.length > 8) c.ivs.shift(); }
-          c.reps++; c.lastRep = t; return 'rep';
+          c.reps++; c.lastRep = t; c.lastAmp = amp; return 'rep';
         }
       }
       return null;
@@ -77,6 +78,13 @@
     };
     return m;
   }
-  const api = { oneEuro, createCounter, DEFAULT_K, motionTracker };
+  // Background adaptation: scale factor for the depth presets from the amplitudes (top minus bottom) of recently counted reps.
+  // Needs >= 5 reps; the required depth becomes 60% of the median amplitude (same rule as manual calibration), clamped to 0.6..1.6 x the preset.
+  function autoFactor(amps, base) {
+    if (!amps || amps.length < 5 || !(base > 0)) return 1;
+    const m = amps.slice().sort((a, b) => a - b)[amps.length >> 1];
+    return Math.max(0.6, Math.min(1.6, m * 0.6 / base));
+  }
+  const api = { autoFactor, oneEuro, createCounter, DEFAULT_K, motionTracker };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);
