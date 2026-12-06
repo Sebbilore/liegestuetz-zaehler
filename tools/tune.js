@@ -6,9 +6,9 @@
 const fs = require('fs'), path = require('path');
 const { oneEuro, createCounter, DEFAULT_K } = require(path.join(__dirname, '..', 'counter.js'));
 const MIN_SETS = 5, MIN_GAIN = 0.25, MIN_ABS = 2;
-const BASE_DEPTH = { s: 0.25, f: 0.33 };
+const BASE_DEPTH = { s: 0.25, f: 0.33, p: 0.7 };
 const SPACE = {
-  depth: [0.12, 0.6, 0.02], rise: [0.15, 0.8, 0.05], minRise: [0.03, 0.15, 0.01],
+  depth: [0.12, 0.9, 0.02], rise: [0.15, 0.8, 0.05], minRise: [0.03, 0.15, 0.01],
   tempo: [0, 0.9, 0.1], fast: [0, 0.5, 0.05], minCut: [2, 20, 1], beta: [0.5, 6, 0.5],
 };
 const defaults = g => ({ depth: BASE_DEPTH[g[0]], rise: DEFAULT_K.rise, minRise: DEFAULT_K.minRise, tempo: DEFAULT_K.tempo, fast: DEFAULT_K.fast, minCut: 8, beta: 2 });
@@ -45,7 +45,7 @@ function loadSets(dir) {
     try {
       const j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), s = j.set;
       if (!s || !Array.isArray(j.trace) || j.trace.length < 20 || !Number.isFinite(+s.ta) || s.ta < 0) continue;
-      out.push({ key: (s.m === 'f' || s.m === 'floor' ? 'f' : 's') + '-' + (s.c === 'e' || s.c === 'environment' ? 'e' : 'u'), ta: +s.ta, trace: j.trace, id: s.id });
+      out.push({ key: (s.m === 'f' || s.m === 'floor' ? 'f' : s.m === 'p' ? 'p' : 's') + '-' + (s.c === 'e' || s.c === 'environment' ? 'e' : 'u'), ta: +s.ta, trace: j.trace, id: s.id });
     } catch (e) {}
   }
   return out;

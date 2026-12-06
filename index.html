@@ -88,7 +88,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v21</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v22</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -136,6 +136,25 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
         <li>„Start“ drücken, 3 Sekunden Countdown, dann loslegen. Ein Ton bestätigt jede gezählte Wiederholung.</li>
       </ol>
       </div>
+      <div id="introPull" hidden>
+      <svg viewBox="0 0 420 170" aria-hidden="true">
+        <rect x="150" y="14" width="200" height="8" rx="3" fill="#ff5a1f" opacity=".85"/>
+        <g stroke="#f1efe9" stroke-width="9" stroke-linecap="round" fill="none">
+          <path d="M210 18 L222 54 L238 64"/><path d="M290 18 L278 54 L262 64"/><path d="M250 64 L250 120"/><path d="M250 120 L240 160"/><path d="M250 120 L260 160"/>
+        </g>
+        <circle cx="250" cy="46" r="13" fill="#f1efe9"/>
+        <g fill="#1fbf6a"><rect x="30" y="104" width="22" height="40" rx="4"/><rect x="34" y="109" width="14" height="26" rx="2" fill="#0c0e0d"/><rect x="26" y="142" width="30" height="16" rx="3" fill="#3a403c"/></g>
+        <path d="M58 112 C120 80 170 60 205 40" stroke="#1fbf6a" stroke-width="2" stroke-dasharray="4 5" fill="none"/>
+        <text x="20" y="92" fill="#a3a8a4" font-size="13" font-family="Barlow">Handy</text>
+        <text x="300" y="120" fill="#a3a8a4" font-size="13" font-family="Barlow">2–3 m vor</text>
+        <text x="300" y="136" fill="#a3a8a4" font-size="13" font-family="Barlow">oder hinter dir</text>
+      </svg>
+      <ol>
+        <li>Handy 2–3 m vor oder hinter die Stange stellen, leicht nach oben gekippt. Hände an der Stange, Schultern und Ellbogen müssen im Bild sein.</li>
+        <li>„Start“ drücken, an die Stange hängen. Sobald du mit gestreckten Armen hängst, zählt die App mit.</li>
+        <li>Gezählt wird, wenn du oben warst und wieder runtergehst. „Streng“ verlangt ungefähr Kinn über der Stange.</li>
+      </ol>
+      </div>
     </div>
     <div class="cdown" id="cdown" hidden></div>
   </div>
@@ -161,6 +180,13 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
       <span class="lbl">kg</span>
     </div>
     <div class="row">
+      <span class="lbl">Übung</span>
+      <div class="seg" id="ex">
+        <button data-v="pu" aria-pressed="true">Liegestütze</button>
+        <button data-v="pull" aria-pressed="false">Klimmzüge</button>
+      </div>
+    </div>
+    <div class="row" id="modeRow">
       <span class="lbl">Handy</span>
       <div class="seg" id="mode">
         <button data-v="floor" aria-pressed="true">Liegt unter mir</button>
@@ -263,7 +289,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
       <p class="note" id="learnedNote" style="margin:4px 0 8px"></p>
       <p class="note" id="vibNote" hidden>Dein Browser kann nicht vibrieren (iPhone). Du bekommst stattdessen Töne.</p>
       <p class="note">Zu jedem Satz speichert die App Gewicht, Modus, Kamera, Tempo und den Signalverlauf der letzten 20 Sätze. „Sätze sichern“ enthält das alles, damit die Erkennung damit verbessert werden kann. Es sind keine Bilder dabei.</p>
-      <p class="note">Liegt das Handy unter dir, zählt die App über deine Größe im Bild (Schulterbreite, Kopf) und die Abdunklung, wenn du ganz nah bist. Steht es daneben, über Ellbogenwinkel und Schulterhöhe. Bei „zu flach“ war die Bewegung zu kurz für die gewählte Tiefe. Alles läuft auf deinem Gerät, kein Bild wird hochgeladen.</p>
+      <p class="note">Bei Klimmzügen misst die App, wie weit deine Schultern zu den Händen hochkommen und wie stark die Ellbogen gebeugt sind. Das klappt von vorn und von hinten. Liegt das Handy unter dir, zählt die App über deine Größe im Bild (Schulterbreite, Kopf) und die Abdunklung, wenn du ganz nah bist. Steht es daneben, über Ellbogenwinkel und Schulterhöhe. Bei „zu flach“ war die Bewegung zu kurz für die gewählte Tiefe. Alles läuft auf deinem Gerät, kein Bild wird hochgeladen.</p>
     </details>
   </div>
 </div>
@@ -278,7 +304,7 @@ const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
 /* ---------- Rep counter: pure logic ---------- */
-const BASE_DEPTHS = { side: { easy: 0.17, normal: 0.25, strict: 0.36 }, floor: { easy: 0.25, normal: 0.33, strict: 0.45 } };
+const BASE_DEPTHS = { side: { easy: 0.17, normal: 0.25, strict: 0.36 }, floor: { easy: 0.25, normal: 0.33, strict: 0.45 }, pull: { easy: 0.55, normal: 0.7, strict: 0.8 } };
 const DEPTHS = JSON.parse(JSON.stringify(BASE_DEPTHS));
 let DEPTH = DEPTHS.side;
 
@@ -286,7 +312,8 @@ let DEPTH = DEPTHS.side;
 const SIDES = [[11, 13, 15, 23], [12, 14, 16, 24]];
 let armRef = 0, armT = 0, xs = null;
 let sigFilter = oneEuro();
-function signal(lm, W, H, visMin, t) {
+// dir = 1: push-ups (wrists below shoulders at the top). dir = -1: pull-ups (hanging = wrists far above shoulders, x = 1).
+function signal(lm, W, H, visMin, t, dir = 1) {
   let wsum = 0, ang = 0, gapN = 0, armNow = 0, hipAng = null, used = 0;
   const P = i => ({ x: lm[i].x * W, y: lm[i].y * H, v: lm[i].visibility ?? 1 });
   const sides = SIDES.map(([s, e, w, h]) => ({ S: P(s), E: P(e), Wr: P(w), Hp: P(h) }))
@@ -298,7 +325,7 @@ function signal(lm, W, H, visMin, t) {
     const dot = (o.S.x - o.E.x) * (o.Wr.x - o.E.x) + (o.S.y - o.E.y) * (o.Wr.y - o.E.y);
     const th = Math.acos(Math.max(-1, Math.min(1, dot / (a * b + 1e-6)))) * 180 / Math.PI;
     const wgt = o.v;
-    ang += th * wgt; armNow += (a + b) * wgt; gapN += (o.Wr.y - o.S.y) * wgt; wsum += wgt; used++;
+    ang += th * wgt; armNow += (a + b) * wgt; gapN += dir * (o.Wr.y - o.S.y) * wgt; wsum += wgt; used++;
     if (o.Hp.v > 0.5) { const dx = Math.abs(o.Hp.x - o.S.x), dy = Math.abs(o.Hp.y - o.S.y); hipAng = Math.atan2(dy, dx) * 180 / Math.PI; }
   }
   if (!used) return null;
@@ -306,7 +333,8 @@ function signal(lm, W, H, visMin, t) {
   armRef = Math.max(armNow, armRef * Math.exp(-0.05 * Math.min(1, t - armT))); armT = t;
   const angN = Math.max(0, Math.min(1.1, (ang - 60) / 110));
   const gN = Math.max(0, Math.min(1.1, gap / (armRef + 1e-6)));
-  return { x: 0.5 * angN + 0.5 * gN, ang, hipAng };
+  const wa = dir < 0 ? 0.25 : 0.5;   // pull-ups: the shoulder-to-hand distance carries most of the signal, the elbow angle saturates early
+  return { x: wa * angN + (1 - wa) * gN, ang, hipAng, hang: dir < 0 && gap > 0.05 * armRef };
 }
 
 /* ---------- Floor mode: phone flat under the chest, camera up ---------- */
@@ -346,8 +374,13 @@ function floorSignal(lm, W, H, t, src) {
 const counter = createCounter(DEPTH.normal);
 const PARAMS_URL = 'https://raw.githubusercontent.com/Sebbilore/liegestuetz-zaehler/logs/params.json';
 let PARAMS = store.get('pu.params', null), useLearned = store.get('pu.learned', true);
-const groupKey = () => (mode === 'floor' ? 'f' : 's') + '-' + (facing === 'user' ? 'u' : 'e');
-let mode = store.get('pu.mode', 'floor');
+const groupKey = () => (mode === 'floor' ? 'f' : mode === 'pull' ? 'p' : 's') + '-' + (facing === 'user' ? 'u' : 'e');
+// ex = exercise (pu = push-ups, pull = pull-ups). mode = how the signal is measured: floor/side for push-ups, pull for pull-ups.
+let ex = store.get('pu.ex', 'pu'), pushMode = store.get('pu.mode', 'floor');
+if (pushMode === 'pull') pushMode = 'floor';
+let mode = ex === 'pull' ? 'pull' : pushMode, pullArmed = false, pullOff = 0;
+const EXW = () => ex === 'pull' ? { one: 'Klimmzug', many: 'Klimmzüge', title: 'Klimmzug-Zähler' } : { one: 'Liegestütz', many: 'Liegestütze', title: 'Liegestütz-Zähler' };
+const exHist = () => store.get('pu.hist', []).filter(e => (e.m === 'p') === (ex === 'pull'));
 DEPTH = DEPTHS[mode];
 let depthKey = store.get('pu.depth', 'normal');
 let calibDepth = store.get('pu.calib.' + mode, null);
@@ -373,12 +406,12 @@ function applyDepth() {
 }
 // Learned values (written by tools/tune.js from the uploaded logs). Used only when a setting has >= 5 confirmed sets behind it.
 function applyLearned() {
-  DEPTHS.side = { ...BASE_DEPTHS.side }; DEPTHS.floor = { ...BASE_DEPTHS.floor };
+  DEPTHS.side = { ...BASE_DEPTHS.side }; DEPTHS.floor = { ...BASE_DEPTHS.floor }; DEPTHS.pull = { ...BASE_DEPTHS.pull };
   Object.assign(counter.k, DEFAULT_K); sigFilter = oneEuro();
   const g = PARAMS && PARAMS.groups && PARAMS.groups[groupKey()], ok = g && g.n >= 5 && g.params && g.accepted;
   if (useLearned && ok) {
     const p = g.params, dn = +p.depth;
-    if (dn >= 0.1 && dn <= 0.6) DEPTHS[mode] = { easy: +(dn * 0.68).toFixed(3), normal: dn, strict: +(dn * 1.44).toFixed(3) };
+    if (dn >= 0.1 && dn <= (mode === 'pull' ? 0.9 : 0.6)) DEPTHS[mode] = { easy: +(dn * 0.68).toFixed(3), normal: dn, strict: +(dn * 1.44).toFixed(3) };
     for (const [kk, lo, hi] of [['rise', .15, .8], ['minRise', .03, .15], ['tempo', 0, .9], ['fast', 0, .5]]) if (Number.isFinite(+p[kk])) counter.k[kk] = Math.max(lo, Math.min(hi, +p[kk]));
     if (Number.isFinite(+p.minCut) && Number.isFinite(+p.beta)) sigFilter = oneEuro(Math.max(2, Math.min(20, +p.minCut)), Math.max(0.5, Math.min(6, +p.beta)), 3);
   }
@@ -396,13 +429,19 @@ function applyMode() {
   DEPTH = DEPTHS[mode]; calibDepth = store.get('pu.calib.' + mode, null);
   if (depthKey === 'calib' && !calibDepth) depthKey = 'normal';
   document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === mode)));
-  $('introFloor').hidden = mode !== 'floor'; $('introSide').hidden = mode !== 'side';
-  $('plank').hidden = mode === 'floor';
+  $('introFloor').hidden = mode !== 'floor'; $('introSide').hidden = mode !== 'side'; $('introPull').hidden = mode !== 'pull';
+  $('plank').hidden = mode !== 'side'; $('modeRow').hidden = mode === 'pull';
+  document.querySelectorAll('#ex button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === ex)));
+  const h1 = document.querySelector('h1'); if (h1 && /Zähler/.test(h1.textContent)) h1.textContent = EXW().title;
+  document.title = EXW().title; $('glabDown').textContent = mode === 'pull' ? 'hoch genug' : 'tief genug';
+  pullArmed = false;
   sizeRefs = {}; sizeHist = {}; lumTop = null; armRef = 0; xs = null; sigFilter.reset(); counter.peak = null;
   applyLearned();
 }
 function setTog(id, v) { $(id).setAttribute('aria-pressed', String(v)); }
-setTog('snd', sound); setTog('vib', vib); $('vib').hidden = !canVib; $('vibNote').hidden = canVib; setTog('voice', voice); setTog('mix', musicMix); setTog('plank', plank); applyMode();
+setTog('snd', sound); setTog('vib', vib); $('vib').hidden = !canVib; $('vibNote').hidden = canVib; setTog('voice', voice); setTog('mix', musicMix); setTog('plank', plank);
+let goal = store.get(ex === 'pull' ? 'pu.goal.pull' : 'pu.goal', ex === 'pull' ? 20 : 50), goalHit = false;
+applyMode();
 
 let chipsKey = '';
 function chips(list) {
@@ -414,9 +453,8 @@ function showErr(msg) { $('err').hidden = !msg; $('err').textContent = msg || ''
 
 /* ---------- History ---------- */
 function dayKey(d = new Date()) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
-let goal = store.get('pu.goal', 50), goalHit = false;
 function weekData() {
-  const h = store.get('pu.hist', []), out = [], now = new Date();
+  const h = exHist(), out = [], now = new Date();
   for (let i = 6; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); const k = dayKey(d); out.push({ k, lab: ['So','Mo','Di','Mi','Do','Fr','Sa'][d.getDay()], n: h.filter(s => s.d === k).reduce((a, s) => a + s.n, 0) + (i === 0 && running ? counter.reps : 0), today: i === 0 }); }
   return out;
 }
@@ -425,7 +463,7 @@ function renderWeek() {
   for (const x of w) { const d = document.createElement('div'); if (x.today) d.className = 't'; const b = document.createElement('i'); b.style.height = Math.round(x.n / mx * 100) + '%'; b.title = x.n + ' Wdh.'; const l = document.createElement('span'); l.textContent = x.lab + ' ' + x.n; d.append(b, l); el.appendChild(d); }
 }
 function renderHist() {
-  const h = store.get('pu.hist', []);
+  const h = exHist();
   const today = h.filter(s => s.d === dayKey());
   const tot = today.reduce((a, s) => a + s.n, 0) + (running ? counter.reps : 0);
   $('todayN').textContent = String(tot);
@@ -437,12 +475,14 @@ function renderHist() {
 }
 /* ---------- Trainingsplan ---------- */
 // Goal = reps in one set. The plan adapts to your best set (also weighted) and grows about 12 % per week; three session types rotate.
-let plan = store.get('pu.plan', { kind: 'bw', bw: { t: 100 }, wt: { t: 20, kg: 10 } });
-const planSave = () => store.set('pu.plan', plan);
+const planKey = () => ex === 'pull' ? 'pu.plan.pull' : 'pu.plan';
+const planDefault = () => ex === 'pull' ? { kind: 'bw', bw: { t: 20 }, wt: { t: 8, kg: 10 } } : { kind: 'bw', bw: { t: 100 }, wt: { t: 20, kg: 10 } };
+let plan = store.get(planKey(), planDefault());
+const planSave = () => store.set(planKey(), plan);
 function planBest(kind, kg) {
   let b = 0, est = false;
-  for (const e of store.get('pu.hist', [])) { const n = Number.isFinite(e.ta) ? e.ta : e.n; if (!(n > 0)) continue; if (kind === 'bw' ? !e.w : e.w >= kg * 0.9) b = Math.max(b, n); }
-  if (kind === 'wt' && !b) { for (const e of store.get('pu.hist', [])) if (!e.w) b = Math.max(b, Number.isFinite(e.ta) ? e.ta : e.n); b = Math.round(b * 0.6); est = b > 0; }
+  for (const e of exHist()) { const n = Number.isFinite(e.ta) ? e.ta : e.n; if (!(n > 0)) continue; if (kind === 'bw' ? !e.w : e.w >= kg * 0.9) b = Math.max(b, n); }
+  if (kind === 'wt' && !b) { for (const e of exHist()) if (!e.w) b = Math.max(b, Number.isFinite(e.ta) ? e.ta : e.n); b = Math.round(b * 0.6); est = b > 0; }
   return { best: b, est };
 }
 function planSteps(best, t) { const out = []; let m = Math.max(1, best); while (m < t && out.length < 80) { m = Math.min(t, Math.max(m + 1, Math.ceil(m * 1.12))); out.push(m); } return out; }
@@ -465,7 +505,7 @@ function renderPlan() {
   const steps = planSteps(best, t), L = best;
   add(' ' + steps[0] + ' Wdh. am Stück. Bis zum Ziel etwa ' + steps.length + (steps.length === 1 ? ' Woche' : ' Wochen') + ' bei 3 Einheiten pro Woche.', 'Nächstes Etappenziel:');
   // which session type is next: count days with a matching set in the last 7 days (not today)
-  const match = e => wt ? e.w >= P.kg * 0.9 : !e.w, h = store.get('pu.hist', []).filter(match), today = dayKey();
+  const match = e => wt ? e.w >= P.kg * 0.9 : !e.w, h = exHist().filter(match), today = dayKey();
   const days = new Set(h.filter(e => e.d !== today && Date.now() - e.id < 7 * 864e5).map(e => e.d));
   const ses = planSession(L, days.size % 3), done = h.filter(e => e.d === today).length;
   add(' ' + ses.name + ', Pause ' + ses.rest + ' s zwischen den Sätzen', 'Heute:');
@@ -576,7 +616,7 @@ function saveSet() {
   const dur = performance.now() / 1000 - stat.t0, wt = Math.max(0, Math.min(200, +$('wt').value || 0)), bw = store.get('pu.bw', 0);
   const e = { id: Date.now(), d: dayKey(), n: counter.reps, s: Math.round(dur) };
   if (wt) e.w = wt; if (bw) e.bw = bw;
-  e.m = mode === 'floor' ? 'f' : 's'; e.c = facing === 'user' ? 'u' : 'e'; e.mdl = +$('model').value; e.dp = +counter.depthReq.toFixed(2);
+  e.m = mode === 'floor' ? 'f' : mode === 'pull' ? 'p' : 's'; e.c = facing === 'user' ? 'u' : 'e'; e.mdl = +$('model').value; e.dp = +counter.depthReq.toFixed(2);
   e.sh = stat.shallow; e.fps = stat.first != null && stat.last > stat.first ? Math.round(stat.frames / (stat.last - stat.first)) : 0;
   e.rd = stat.reps.map(x => +x.toFixed(1)); e.pf = PLATFORM;
   const h = store.get('pu.hist', []); h.push(e); store.set('pu.hist', h.slice(-400));
@@ -584,7 +624,7 @@ function saveSet() {
   return e;
 }
 function renderAcc() {
-  const g = {}; for (const e of store.get('pu.hist', [])) { if (!Number.isFinite(e.ta) || !e.m) continue; const k = (e.m === 'f' ? 'Liegt unter mir' : 'Steht daneben') + ' · ' + (e.c === 'e' ? 'Rückkamera' : 'Selfie-Kamera') + ' · ' + (e.mdl === 1 ? 'Modell genau' : 'Modell schnell'); const o = g[k] || (g[k] = { n: 0, ok: 0, sets: 0, miss: 0 }); o.sets++; o.n += e.ta; o.miss += Math.abs(e.n - e.ta); o.ok += Math.max(0, e.ta - Math.abs(e.n - e.ta)); }
+  const g = {}; for (const e of store.get('pu.hist', [])) { if (!Number.isFinite(e.ta) || !e.m) continue; const k = (e.m === 'f' ? 'Liegt unter mir' : e.m === 'p' ? 'Klimmzüge' : 'Steht daneben') + ' · ' + (e.c === 'e' ? 'Rückkamera' : 'Selfie-Kamera') + ' · ' + (e.mdl === 1 ? 'Modell genau' : 'Modell schnell'); const o = g[k] || (g[k] = { n: 0, ok: 0, sets: 0, miss: 0 }); o.sets++; o.n += e.ta; o.miss += Math.abs(e.n - e.ta); o.ok += Math.max(0, e.ta - Math.abs(e.n - e.ta)); }
   const rows = Object.entries(g).sort((a, b) => b[1].ok / Math.max(1, b[1].n) - a[1].ok / Math.max(1, a[1].n));
   const el = $('acc'); el.textContent = '';
   if (!rows.length) { el.textContent = 'Noch keine bestätigten Sätze.'; return; }
@@ -670,7 +710,7 @@ function drawTrace(x, t) {
   const r = tcv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
   if (tcv.width !== Math.round(r.width * dpr)) { tcv.width = Math.round(r.width * dpr); tcv.height = Math.round(r.height * dpr); }
   const W = tcv.width, H = tcv.height; tctx.clearRect(0, 0, W, H);
-  const top = counter.peak ?? 1, need = top - counter.depthReq, lo = Math.min(0.1, need - 0.1), hi = Math.max(1.1, top + 0.05), Y = v => H - (v - lo) / (hi - lo) * H;
+  const top = counter.peak ?? 1, need = top - counter.depthReq, lo = Math.min(0.1, need - 0.1), hi = Math.max(1.1, top + 0.05), Y = v => mode === 'pull' ? (v - lo) / (hi - lo) * H : H - (v - lo) / (hi - lo) * H;
   tctx.lineWidth = 1 * dpr; tctx.setLineDash([4 * dpr, 4 * dpr]); tctx.strokeStyle = 'rgba(31,191,106,.9)'; tctx.beginPath(); tctx.moveTo(0, Y(need)); tctx.lineTo(W, Y(need)); tctx.stroke(); tctx.setLineDash([]);
   tctx.strokeStyle = '#fff'; tctx.lineWidth = 2 * dpr; tctx.beginPath();
   tr.forEach(([tt, v], i) => { const px = (tt - (t - 8)) / 8 * W; i ? tctx.lineTo(px, Y(v)) : tctx.moveTo(px, Y(v)); }); tctx.stroke();
@@ -679,7 +719,7 @@ let gaugeRect = null, gaugeRectT = 0;
 function gauge(x) {
   const g = $('gauge'); g.hidden = false;
   const top = counter.peak ?? 1, need = top - counter.depthReq;
-  const lo = Math.min(0.15, need - 0.1), hi = Math.max(1.05, top + 0.05), f = v => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+  const lo = Math.min(0.15, need - 0.1), hi = Math.max(1.05, top + 0.05), inv = mode === 'pull', f = v => { const r = Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return inv ? 1 - r : r; };
   $('gfill').style.height = (f(x) * 100).toFixed(1) + '%';
   $('gtop').style.bottom = (f(top) * 100).toFixed(1) + '%';
   $('gbot').style.bottom = (f(need) * 100).toFixed(1) + '%';
@@ -780,14 +820,14 @@ async function loop(g) {
 function frame(lm, t) {
   draw(lm);
   const msgs = [];
-  const sig = mode === 'floor' ? floorSignal(lm, cv.width, cv.height, t, video) : lm ? signal(lm, cv.width, cv.height, 0.35, t) : null;
+  const sig = mode === 'floor' ? floorSignal(lm, cv.width, cv.height, t, video) : lm ? signal(lm, cv.width, cv.height, 0.35, t, mode === 'pull' ? -1 : 1) : null;
   // recognition: stable for 0.6 s = recognised (tone + vibration), gone for 1.2 s = lost
   if (sig) { recBad = null; if (recGood == null) recGood = t; if (recState !== 'ok' && t - recGood >= 0.6) setRec('ok'); }
   else { recGood = null; if (recBad == null) recBad = t; if (recState === 'ok' && t - recBad >= 1.2) setRec('lost'); }
   const counting = running && $('cdown').hidden;
   if (counting) { stat.frames++; stat.last = t; if (stat.first == null) stat.first = t; }
   if (!sig) {
-    if (t - lastSeen > 0.6) msgs.push([mode === 'floor' ? 'Geh über das Handy, Kopf und Schultern ins Bild' : lm ? 'Arme nicht gut sichtbar' : 'Keine Person erkannt', 'warn']);
+    if (t - lastSeen > 0.6) msgs.push([mode === 'floor' ? 'Geh über das Handy, Kopf und Schultern ins Bild' : mode === 'pull' && lm ? 'Hände, Ellbogen und Schultern ins Bild' : lm ? 'Arme nicht gut sichtbar' : 'Keine Person erkannt', 'warn']);
   } else {
     lastSeen = t;
     xs = sigFilter(sig.x, t);
@@ -798,19 +838,29 @@ function frame(lm, t) {
       counter.peak = null; counter.state = 'up';
     } else {
       if (t - stat.lastTr >= 0.012 && stat.trace.length < 9000) { stat.lastTr = t; stat.trace.push([Math.round((t - stat.t0) * 1000), Math.round(sig.x * 1000)]); }
-      if (plankOk) {
+      // pull-ups: count only while hanging at the bar (reaching up or jumping to the bar must not look like a rep)
+      let pullOk = true;
+      if (mode === 'pull') {
+        if (sig.hang) pullOff = 0; else if (!pullOff) pullOff = t;
+        if (!pullArmed && sig.hang && xs > 0.75) { pullArmed = true; counter.peak = null; counter.state = 'up'; }
+        else if (pullArmed && pullOff && t - pullOff > 0.3) { pullArmed = false; counter.peak = null; counter.state = 'up'; }   // let go of the bar: whatever follows is not a rep
+        pullOk = pullArmed;
+        if (!pullArmed) msgs.push(['Häng dich mit gestreckten Armen an die Stange', '']);
+      }
+      if (!pullOk) {}
+      else if (plankOk) {
         const ev = counter.update(xs, t);
-        if (ev === 'rep') onRep(); else if (ev === 'shallow') onShallow();
+        if (ev === 'rep' && (mode !== 'pull' || sig.hang)) onRep(); else if (ev === 'rep') counter.reps--; else if (ev === 'shallow') onShallow();
       } else msgs.push(['Körper nicht waagerecht', 'warn']);
     }
     if (t - lastGauge >= 0.04) { lastGauge = t; gauge(xs); }
     if (t - lastTraceDraw >= 0.066) { lastTraceDraw = t; drawTrace(xs, t); }
   }
-  if (calib) msgs.unshift(['Kalibrierung: mach jetzt 2 saubere Liegestütze · ' + Math.max(0, Math.ceil(calib.end - t)) + ' s', 'good']);
+  if (calib) msgs.unshift(['Kalibrierung: mach jetzt 2 saubere ' + EXW().many + ' · ' + Math.max(0, Math.ceil(calib.end - t)) + ' s', 'good']);
   if (calib && t > calib.end) finishCalib();
   if (performance.now() < shallowMsgUntil) msgs.unshift(['Zu flach, nicht gezählt', 'warn']);
   if (performance.now() < savedMsgUntil) msgs.unshift([savedMsg, 'good']);
-  if (!msgs.length && sig && !calib) msgs.push(counting ? (counter.state === 'down' ? ['Unten, jetzt hochdrücken', ''] : ['Erkannt · zählt mit', 'good']) : running ? ['Erkannt', 'good'] : ['Erkannt · drück Start', 'good']);
+  if (!msgs.length && sig && !calib) msgs.push(counting ? (counter.state === 'down' ? [mode === 'pull' ? 'Oben, jetzt runter' : 'Unten, jetzt hochdrücken', ''] : ['Erkannt · zählt mit', 'good']) : running ? ['Erkannt', 'good'] : ['Erkannt · drück Start', 'good']);
   chips(msgs);
   if (running || recState === 'ok') lastActive = t;
   else if (t - lastActive > 600) releaseCamera();   // long: re-opening the camera is what can trigger a new permission prompt
@@ -821,7 +871,7 @@ function finishCalib() {
   if (v.length < 20) { chips([['Kalibrierung fehlgeschlagen: zu wenig erkannt', 'warn']]); return; }
   const amp = v[Math.floor(v.length * 0.95)] - v[Math.floor(v.length * 0.05)];
   if (amp < 0.15) { showErr('Kalibrierung: kaum Bewegung erkannt. Stell das Handy so, dass Arme und Schultern gut zu sehen sind, und versuch es nochmal.'); return; }
-  calibDepth = Math.max(0.12, Math.min(0.5, amp * 0.6)); store.set('pu.calib.' + mode, calibDepth);
+  calibDepth = Math.max(0.12, Math.min(mode === 'pull' ? 0.85 : 0.5, amp * 0.6)); store.set('pu.calib.' + mode, calibDepth);
   depthKey = 'calib'; store.set('pu.depth', depthKey); applyDepth(); counter.peak = null;
   showErr('');
 }
@@ -832,8 +882,8 @@ async function start() {
   catch (e) { $('go').textContent = 'Start'; $('go').disabled = false; showErr(camErr(e)); return; }
   acquireWL();
   running = true; $('go').disabled = false; $('go').textContent = 'Satz beenden'; $('go').classList.add('stop');
-  counter.reset(); xs = null; sigFilter.reset(); sizeHist = {}; $('count').textContent = '0'; setStart = performance.now(); stat = newStat(setStart / 1000);
-  countdown(facing === 'environment' ? 6 : 3);
+  counter.reset(); xs = null; sigFilter.reset(); sizeHist = {}; pullArmed = false; pullOff = 0; $('count').textContent = '0'; setStart = performance.now(); stat = newStat(setStart / 1000);
+  countdown(facing === 'environment' || mode === 'pull' ? 6 : 3);
 }
 function countdown(n) {
   const el = $('cdown'); if (!running) { el.hidden = true; return; }
@@ -861,9 +911,16 @@ $('calib').onclick = () => {
 };
 $('mode').onclick = async e => {
   const b = e.target.closest('button'); if (!b || b.dataset.v === mode) return;
-  mode = b.dataset.v; store.set('pu.mode', mode); applyMode();
+  pushMode = mode = b.dataset.v; store.set('pu.mode', mode); applyMode();
 };
-$('goal').onchange = () => { goal = Math.max(0, Math.min(999, +$('goal').value || 0)); store.set('pu.goal', goal); goalHit = false; renderHist(); };
+$('ex').onclick = e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.v === ex || running) return;
+  ex = b.dataset.v; store.set('pu.ex', ex); mode = ex === 'pull' ? 'pull' : pushMode;
+  goal = store.get(ex === 'pull' ? 'pu.goal.pull' : 'pu.goal', ex === 'pull' ? 20 : 50); $('goal').value = goal; goalHit = false;
+  plan = store.get(planKey(), planDefault());
+  applyMode(); renderHist();
+};
+$('goal').onchange = () => { goal = Math.max(0, Math.min(999, +$('goal').value || 0)); store.set(ex === 'pull' ? 'pu.goal.pull' : 'pu.goal', goal); goalHit = false; renderHist(); };
 $('goal').value = goal;
 $('exp').onclick = () => {
   const data = JSON.stringify({ app: 'liegestuetz', v: 2, hist: store.get('pu.hist', []), traces: store.get('pu.traces', []) });
@@ -961,7 +1018,7 @@ logUi(); if (logCfg) setTimeout(() => logFlush(), 2500);
 (async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '21';
+const APP_V = '22';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
