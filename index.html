@@ -88,7 +88,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 <div class="app">
   <header>
     <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v20</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v21</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -179,6 +179,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
     <div class="row">
       <button class="tog" id="snd" aria-pressed="true">Ton</button>
       <button id="tsnd">Ton testen</button>
+      <button class="tog" id="mix" aria-pressed="true" title="Spotify & Co. laufen weiter. Die Töne sind dann leiser/stumm, wenn der Klingeln-Schalter aus ist.">Musik weiterlaufen</button>
       <button class="tog" id="vib" aria-pressed="true">Vibration</button>
       <button class="tog" id="voice" aria-pressed="false">Zahl ansagen</button>
       <button id="flip">Kamera wechseln</button>
@@ -354,6 +355,7 @@ let sound = store.get('pu.sound', true), voice = store.get('pu.voice', false), p
 let facing = store.get('pu.facing', 'user');
 let running = false, stream = null, pose = null, ac = null, setStart = 0, raf = 0, lastSeen = 0, calib = null, busy = false;
 let camOn = false, loopGen = 0, camFacing = null, camPromise = null, lastActive = 0, lastSetId = null, savedMsgUntil = 0, savedMsg = '';
+let musicMix = store.get('pu.mix', true);
 let recState = 'none', recGood = null, recBad = null;
 let vib = store.get('pu.vib', true), camKeep = store.get('pu.camKeep', true), fpsMode = store.get('pu.fpsmode', 'max'), camFpsUsed = null, lastInfer = 0, lastGauge = 0, lastTraceDraw = 0;
 const canVib = typeof navigator.vibrate === 'function';
@@ -400,7 +402,7 @@ function applyMode() {
   applyLearned();
 }
 function setTog(id, v) { $(id).setAttribute('aria-pressed', String(v)); }
-setTog('snd', sound); setTog('vib', vib); $('vib').hidden = !canVib; $('vibNote').hidden = canVib; setTog('voice', voice); setTog('plank', plank); applyMode();
+setTog('snd', sound); setTog('vib', vib); $('vib').hidden = !canVib; $('vibNote').hidden = canVib; setTog('voice', voice); setTog('mix', musicMix); setTog('plank', plank); applyMode();
 
 let chipsKey = '';
 function chips(list) {
@@ -616,16 +618,17 @@ function tone(freq, dur, type = 'sine', vol = 0.25) {
 function buzz(p) { if (!vib || !canVib) return; try { navigator.vibrate(p); } catch (e) {} }
 function unlockAudio() {
   if (audioPrimed && ac && ac.state === 'running') return;
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  try { if (navigator.audioSession) navigator.audioSession.type = musicMix ? 'ambient' : 'playback'; } catch (e) {}
   if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
   try { ac && ac.resume && ac.resume(); } catch (e) {}
   if (!audioPrimed) {
     audioPrimed = true;
     for (const [f, d, t = 'sine', v = .25] of TONES) { const a = toneEl(f, d, t, v); a.muted = true; a._priming = true; const p = a.play(); if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; a.muted = false; a._priming = false; }).catch(() => { a.muted = false; a._priming = false; audioPrimed = false; }); else a._priming = false; }
-    try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+    if (voice) try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
   }
 }
-['touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true }));
+// With "Musik weiterlaufen lassen" audio is only touched when a set starts (any earlier audio use stops Spotify & co. on iPhone)
+['touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, e => { if (!musicMix) unlockAudio(); }, { passive: true }));
 function setRec(st) {
   recState = st;
   if (st === 'ok') { acquireWL(); tone(784, 0.09); setTimeout(() => tone(1175, 0.16), 100); buzz([80, 60, 80]); }
@@ -902,6 +905,7 @@ $('syncDel').onclick = () => { syncCfg = null; try { localStorage.removeItem('pu
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !running) syncNow(); });
 syncUi(); if (syncCfg) setTimeout(() => syncNow(), 1200);
 $('snd').onclick = () => { sound = !sound; store.set('pu.sound', sound); setTog('snd', sound); };
+$('mix').onclick = () => { musicMix = !musicMix; store.set('pu.mix', musicMix); setTog('mix', musicMix); try { if (navigator.audioSession) navigator.audioSession.type = musicMix ? 'ambient' : 'playback'; } catch (e) {} };
 $('voice').onclick = () => { voice = !voice; store.set('pu.voice', voice); setTog('voice', voice); if (voice) say('Ok'); };
 $('plank').onclick = () => { plank = !plank; store.set('pu.plank', plank); setTog('plank', plank); };
 $('flip').onclick = async () => {
@@ -957,7 +961,7 @@ logUi(); if (logCfg) setTimeout(() => logFlush(), 2500);
 (async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '20';
+const APP_V = '21';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
