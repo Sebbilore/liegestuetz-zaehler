@@ -196,7 +196,7 @@ button,select,.num,.goal input,#tok,#logtok{border-radius:6px}
 <div class="app">
   <header>
     <h1>Liegestütze</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v29</span></div>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v30</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -263,6 +263,20 @@ button,select,.num,.goal input,#tok,#logtok{border-radius:6px}
         <li>Gezählt wird, wenn du oben warst und wieder runtergehst. „Streng“ verlangt ungefähr Kinn über der Stange.</li>
       </ol>
       </div>
+    <div id="introPullB" hidden class="intro-extra">
+      <ol>
+        <li>Handy flach auf den Boden direkt unter die Stange legen, Kamera nach oben (Selfie-Kamera: Display nach oben).</li>
+        <li>Die App misst, wie groß Schultern und Kopf im Bild sind. Beim Hochziehen wirst du kleiner, beim Absenken wieder größer.</li>
+        <li>Am Anfang einmal „Kalibrieren“ und 2 saubere Klimmzüge machen. Schultern müssen im Bild bleiben.</li>
+      </ol>
+    </div>
+    <div id="introMotion" hidden class="intro-extra">
+      <ol>
+        <li>Handy fest am Körper tragen: Hosentasche, Armband oder Gürtel. Es darf nicht rutschen. Die Kamera wird nicht benutzt.</li>
+        <li>„Start“ drücken, Handy verstauen, an die Stange hängen. Der Countdown dauert 6 Sekunden.</li>
+        <li>Die App zählt die Auf-und-ab-Bewegung. Beim Pendeln oder Beinschwung kann sie sich irren. Beim ersten Mal iPhone fragt nach Bewegungs-Zugriff.</li>
+      </ol>
+    </div>
     </div>
     <div class="cdown" id="cdown" hidden></div>
   </div>
@@ -295,6 +309,15 @@ button,select,.num,.goal input,#tok,#logtok{border-radius:6px}
         <button data-v="pu" aria-pressed="true">Liegestütze</button>
         <button data-v="pull" aria-pressed="false">Klimmzüge</button>
       </div>
+    </div>
+    <div class="row" id="pullRow" hidden>
+      <span class="lbl">Handy</span>
+      <div class="seg" id="pmode">
+        <button data-v="pull" aria-pressed="true">Vor / hinter mir</button>
+        <button data-v="pullb" aria-pressed="false">Unter mir</button>
+        <button data-v="motion" aria-pressed="false">Am Körper</button>
+      </div>
+      <button class="tog" id="msign" aria-pressed="false" hidden title="Wenn der Zähler Auf und Ab vertauscht (zählt falsch), umschalten">Sensor umkehren</button>
     </div>
     <div class="row" id="modeRow">
       <span class="lbl">Handy</span>
@@ -440,7 +463,7 @@ const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
 /* ---------- Rep counter: pure logic ---------- */
-const BASE_DEPTHS = { side: { easy: 0.17, normal: 0.25, strict: 0.36 }, floor: { easy: 0.25, normal: 0.33, strict: 0.45 }, pull: { easy: 0.55, normal: 0.7, strict: 0.8 } };
+const BASE_DEPTHS = { side: { easy: 0.17, normal: 0.25, strict: 0.36 }, floor: { easy: 0.25, normal: 0.33, strict: 0.45 }, pull: { easy: 0.55, normal: 0.7, strict: 0.8 }, pullb: { easy: 0.09, normal: 0.14, strict: 0.17 }, motion: { easy: 0.35, normal: 0.5, strict: 0.62 } };
 const DEPTHS = JSON.parse(JSON.stringify(BASE_DEPTHS));
 let DEPTH = DEPTHS.side;
 
@@ -482,8 +505,8 @@ function luminance(src, t) {
   if (t - lumLast < 0.12) return lumVal; lumLast = t;
   try { lctx.drawImage(src, 0, 0, 32, 24); const d = lctx.getImageData(0, 0, 32, 24).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; lumVal = a / (d.length / 4); return lumVal; } catch (e) { return null; }
 }
-function floorSignal(lm, W, H, t, src) {
-  const L = luminance(src, t);
+function floorSignal(lm, W, H, t, src, inv) {
+  const L = inv ? null : luminance(src, t);
   if (L != null) lumTop = lumTop == null ? L : Math.max(L, lumTop - (lumTop - L) * 0.004);
   const parts = [];
   if (lm) {
@@ -496,13 +519,16 @@ function floorSignal(lm, W, H, t, src) {
   for (const [k, size] of parts) {
     if (!(size > 4)) continue;
     const h = sizeHist[k] || (sizeHist[k] = []); h.push([t, size]); while (h.length && t - h[0][0] > 5) h.shift();
-    const ref = h.length < 8 ? size : h.map(e => e[1]).sort((a, b) => a - b)[Math.floor(h.length * 0.15)];
-    sizeRefs[k] = ref; xsum += Math.min(1.1, ref / size); n++;
+    const srt = h.map(e => e[1]).sort((a, b) => a - b);
+    // inv (pull-ups from below): hanging = closest to the phone = biggest in the image = 1; pulling up makes you smaller
+    const ref = h.length < 8 ? size : srt[Math.floor(h.length * (inv ? 0.85 : 0.15))];
+    sizeRefs[k] = ref; const w = inv ? size : 1;   // from below the big, steady shoulder width counts most (eyes are tiny and noisy)
+    xsum += w * Math.min(1.1, inv ? size / ref : ref / size); n += w;
   }
   const dark = L != null && lumTop ? L / lumTop : 1;
   if (n) { const x = xsum / n; lastFloor = { x, t }; return { x, hipAng: null }; }
   // Lost the body: if you were already coming close or the image went dark, you are at the bottom
-  if ((t - lastFloor.t < 3 && lastFloor.x < 0.85) || dark < 0.7) return { x: Math.min(lastFloor.x, 0.3), hipAng: null, lost: true };
+  if (!inv && ((t - lastFloor.t < 3 && lastFloor.x < 0.85) || dark < 0.7)) return { x: Math.min(lastFloor.x, 0.3), hipAng: null, lost: true };
   return null;
 }
 
@@ -510,13 +536,18 @@ function floorSignal(lm, W, H, t, src) {
 const counter = createCounter(DEPTH.normal);
 const PARAMS_URL = 'https://raw.githubusercontent.com/Sebbilore/liegestuetz-zaehler/logs/params.json';
 let PARAMS = store.get('pu.params', null), useLearned = store.get('pu.learned', true);
-const groupKey = () => (mode === 'floor' ? 'f' : mode === 'pull' ? 'p' : 's') + '-' + (facing === 'user' ? 'u' : 'e');
+const MCODE = { floor: 'f', side: 's', pull: 'p', pullb: 'b', motion: 'm' };
+const groupKey = () => MCODE[mode] + '-' + (mode === 'motion' ? 'n' : facing === 'user' ? 'u' : 'e');
 // ex = exercise (pu = push-ups, pull = pull-ups). mode = how the signal is measured: floor/side for push-ups, pull for pull-ups.
-let ex = store.get('pu.ex', 'pu'), pushMode = store.get('pu.mode', 'floor');
+let ex = store.get('pu.ex', 'pu'), pushMode = store.get('pu.mode', 'floor'), pullMode = store.get('pu.pullmode', 'pull');
+if (!['pull', 'pullb', 'motion'].includes(pullMode)) pullMode = 'pull';
+const isPull = () => mode === 'pull' || mode === 'pullb' || mode === 'motion';
+let motionSign = store.get('pu.msign', PLATFORM_IOS() ? -1 : 1), mt = null, motionLast = 0;
+function PLATFORM_IOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent); }
 if (pushMode === 'pull') pushMode = 'floor';
-let mode = ex === 'pull' ? 'pull' : pushMode, pullArmed = false, pullOff = 0;
+let mode = ex === 'pull' ? pullMode : pushMode, pullArmed = false, pullOff = 0;
 const EXW = () => ex === 'pull' ? { one: 'Klimmzug', many: 'Klimmzüge', title: 'Klimmzug-Zähler' } : { one: 'Liegestütz', many: 'Liegestütze', title: 'Liegestütz-Zähler' };
-const exHist = () => store.get('pu.hist', []).filter(e => (e.m === 'p') === (ex === 'pull'));
+const exHist = () => store.get('pu.hist', []).filter(e => ('pbm'.includes(e.m || 'x') && !!e.m) === (ex === 'pull'));
 DEPTH = DEPTHS[mode];
 let depthKey = store.get('pu.depth', 'normal');
 let calibDepth = store.get('pu.calib.' + mode, null);
@@ -541,12 +572,12 @@ function applyDepth() {
 }
 // Learned values (written by tools/tune.js from the uploaded logs). Used only when a setting has >= 5 confirmed sets behind it.
 function applyLearned() {
-  DEPTHS.side = { ...BASE_DEPTHS.side }; DEPTHS.floor = { ...BASE_DEPTHS.floor }; DEPTHS.pull = { ...BASE_DEPTHS.pull };
+  DEPTHS.side = { ...BASE_DEPTHS.side }; DEPTHS.floor = { ...BASE_DEPTHS.floor }; DEPTHS.pull = { ...BASE_DEPTHS.pull }; DEPTHS.pullb = { ...BASE_DEPTHS.pullb }; DEPTHS.motion = { ...BASE_DEPTHS.motion };
   Object.assign(counter.k, DEFAULT_K); sigFilter = oneEuro();
   const g = PARAMS && PARAMS.groups && PARAMS.groups[groupKey()], ok = g && g.n >= 5 && g.params && g.accepted;
   if (useLearned && ok) {
     const p = g.params, dn = +p.depth;
-    if (dn >= 0.1 && dn <= (mode === 'pull' ? 0.9 : 0.6)) DEPTHS[mode] = { easy: +(dn * 0.68).toFixed(3), normal: dn, strict: +(dn * 1.44).toFixed(3) };
+    if (dn >= 0.1 && dn <= (isPull() ? 0.9 : 0.6)) DEPTHS[mode] = { easy: +(dn * 0.68).toFixed(3), normal: dn, strict: +(dn * 1.44).toFixed(3) };
     for (const [kk, lo, hi] of [['rise', .15, .8], ['minRise', .03, .15], ['tempo', 0, .9], ['fast', 0, .5]]) if (Number.isFinite(+p[kk])) counter.k[kk] = Math.max(lo, Math.min(hi, +p[kk]));
     if (Number.isFinite(+p.minCut) && Number.isFinite(+p.beta)) sigFilter = oneEuro(Math.max(2, Math.min(20, +p.minCut)), Math.max(0.5, Math.min(6, +p.beta)), 3);
   }
@@ -564,11 +595,13 @@ function applyMode() {
   DEPTH = DEPTHS[mode]; calibDepth = store.get('pu.calib.' + mode, null);
   if (depthKey === 'calib' && !calibDepth) depthKey = 'normal';
   document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === mode)));
-  $('introFloor').hidden = mode !== 'floor'; $('introSide').hidden = mode !== 'side'; $('introPull').hidden = mode !== 'pull';
-  $('plank').hidden = mode !== 'side'; $('modeRow').hidden = mode === 'pull';
+  $('introFloor').hidden = mode !== 'floor'; $('introSide').hidden = mode !== 'side'; $('introPull').hidden = mode !== 'pull'; $('introPullB').hidden = mode !== 'pullb'; $('introMotion').hidden = mode !== 'motion';
+  $('plank').hidden = mode !== 'side'; $('modeRow').hidden = ex === 'pull'; $('pullRow').hidden = ex !== 'pull'; $('msign').hidden = mode !== 'motion';
+  document.querySelectorAll('#pmode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === mode)));
+  $('msign').setAttribute('aria-pressed', String(motionSign === (PLATFORM_IOS() ? 1 : -1)));
   document.querySelectorAll('#ex button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === ex)));
   const h1 = document.querySelector('h1'); if (h1) h1.textContent = EXW().many;
-  document.title = EXW().many + ' zählen'; $('glabDown').textContent = mode === 'pull' ? 'hoch genug' : 'tief genug';
+  document.title = EXW().many + ' zählen'; $('glabDown').textContent = isPull() ? 'hoch genug' : 'tief genug';
   pullArmed = false;
   sizeRefs = {}; sizeHist = {}; lumTop = null; armRef = 0; xs = null; sigFilter.reset(); counter.peak = null;
   applyLearned();
@@ -751,7 +784,7 @@ function saveSet() {
   const dur = performance.now() / 1000 - stat.t0, wt = Math.max(0, Math.min(200, +$('wt').value || 0)), bw = store.get('pu.bw', 0);
   const e = { id: Date.now(), d: dayKey(), n: counter.reps, s: Math.round(dur) };
   if (wt) e.w = wt; if (bw) e.bw = bw;
-  e.m = mode === 'floor' ? 'f' : mode === 'pull' ? 'p' : 's'; e.c = facing === 'user' ? 'u' : 'e'; e.mdl = +$('model').value; e.dp = +counter.depthReq.toFixed(2);
+  e.m = MCODE[mode]; e.c = mode === 'motion' ? 'n' : facing === 'user' ? 'u' : 'e'; if (mode === 'motion') e.ms = motionSign; e.mdl = +$('model').value; e.dp = +counter.depthReq.toFixed(2);
   e.sh = stat.shallow; e.fps = stat.first != null && stat.last > stat.first ? Math.round(stat.frames / (stat.last - stat.first)) : 0;
   e.rd = stat.reps.map(x => +x.toFixed(1)); e.pf = PLATFORM;
   const h = store.get('pu.hist', []); h.push(e); store.set('pu.hist', h.slice(-400));
@@ -759,7 +792,7 @@ function saveSet() {
   return e;
 }
 function renderAcc() {
-  const g = {}; for (const e of store.get('pu.hist', [])) { if (!Number.isFinite(e.ta) || !e.m) continue; const k = (e.m === 'f' ? 'Liegt unter mir' : e.m === 'p' ? 'Klimmzüge' : 'Steht daneben') + ' · ' + (e.c === 'e' ? 'Rückkamera' : 'Selfie-Kamera') + ' · ' + (e.mdl === 1 ? 'Modell genau' : 'Modell schnell'); const o = g[k] || (g[k] = { n: 0, ok: 0, sets: 0, miss: 0 }); o.sets++; o.n += e.ta; o.miss += Math.abs(e.n - e.ta); o.ok += Math.max(0, e.ta - Math.abs(e.n - e.ta)); }
+  const g = {}; for (const e of store.get('pu.hist', [])) { if (!Number.isFinite(e.ta) || !e.m) continue; const k = (e.m === 'f' ? 'Liegt unter mir' : e.m === 'p' ? 'Klimmzüge vor/hinter mir' : e.m === 'b' ? 'Klimmzüge von unten' : e.m === 'm' ? 'Klimmzüge Bewegungssensor' : 'Steht daneben') + (e.m === 'm' ? '' : ' · ' + (e.c === 'e' ? 'Rückkamera' : 'Selfie-Kamera')) + ' · ' + (e.mdl === 1 ? 'Modell genau' : 'Modell schnell'); const o = g[k] || (g[k] = { n: 0, ok: 0, sets: 0, miss: 0 }); o.sets++; o.n += e.ta; o.miss += Math.abs(e.n - e.ta); o.ok += Math.max(0, e.ta - Math.abs(e.n - e.ta)); }
   const rows = Object.entries(g).sort((a, b) => b[1].ok / Math.max(1, b[1].n) - a[1].ok / Math.max(1, a[1].n));
   const el = $('acc'); el.textContent = '';
   if (!rows.length) { el.textContent = 'Noch keine bestätigten Sätze.'; return; }
@@ -845,7 +878,7 @@ function drawTrace(x, t) {
   const r = tcv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
   if (tcv.width !== Math.round(r.width * dpr)) { tcv.width = Math.round(r.width * dpr); tcv.height = Math.round(r.height * dpr); }
   const W = tcv.width, H = tcv.height; tctx.clearRect(0, 0, W, H);
-  const top = counter.peak ?? 1, need = top - counter.depthReq, lo = Math.min(0.1, need - 0.1), hi = Math.max(1.1, top + 0.05), Y = v => mode === 'pull' ? (v - lo) / (hi - lo) * H : H - (v - lo) / (hi - lo) * H;
+  const top = counter.peak ?? 1, need = top - counter.depthReq, lo = Math.min(0.1, need - 0.1), hi = Math.max(1.1, top + 0.05), Y = v => isPull() ? (v - lo) / (hi - lo) * H : H - (v - lo) / (hi - lo) * H;
   tctx.lineWidth = 1 * dpr; tctx.setLineDash([4 * dpr, 4 * dpr]); tctx.strokeStyle = 'rgba(31,191,106,.9)'; tctx.beginPath(); tctx.moveTo(0, Y(need)); tctx.lineTo(W, Y(need)); tctx.stroke(); tctx.setLineDash([]);
   tctx.strokeStyle = '#fff'; tctx.lineWidth = 2 * dpr; tctx.beginPath();
   tr.forEach(([tt, v], i) => { const px = (tt - (t - 8)) / 8 * W; i ? tctx.lineTo(px, Y(v)) : tctx.moveTo(px, Y(v)); }); tctx.stroke();
@@ -854,7 +887,7 @@ let gaugeRect = null, gaugeRectT = 0;
 function gauge(x) {
   const g = $('gauge'); g.hidden = false;
   const top = counter.peak ?? 1, need = top - counter.depthReq;
-  const lo = Math.min(0.15, need - 0.1), hi = Math.max(1.05, top + 0.05), inv = mode === 'pull', f = v => { const r = Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return inv ? 1 - r : r; };
+  const lo = Math.min(0.15, need - 0.1), hi = Math.max(1.05, top + 0.05), inv = isPull(), f = v => { const r = Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return inv ? 1 - r : r; };
   $('gfill').style.height = (f(x) * 100).toFixed(1) + '%';
   $('gtop').style.bottom = (f(top) * 100).toFixed(1) + '%';
   $('gbot').style.bottom = (f(need) * 100).toFixed(1) + '%';
@@ -955,14 +988,15 @@ async function loop(g) {
 function frame(lm, t) {
   draw(lm);
   const msgs = [];
-  const sig = mode === 'floor' ? floorSignal(lm, cv.width, cv.height, t, video) : lm ? signal(lm, cv.width, cv.height, 0.35, t, mode === 'pull' ? -1 : 1) : null;
+  if (mode === 'motion') return;
+  const sig = mode === 'floor' || mode === 'pullb' ? floorSignal(lm, cv.width, cv.height, t, video, mode === 'pullb') : lm ? signal(lm, cv.width, cv.height, 0.35, t, mode === 'pull' ? -1 : 1) : null;
   // recognition: stable for 0.6 s = recognised (tone + vibration), gone for 1.2 s = lost
   if (sig) { recBad = null; if (recGood == null) recGood = t; if (recState !== 'ok' && t - recGood >= 0.6) setRec('ok'); }
   else { recGood = null; if (recBad == null) recBad = t; if (recState === 'ok' && t - recBad >= 1.2) setRec('lost'); }
   const counting = running && $('cdown').hidden;
   if (counting) { stat.frames++; stat.last = t; if (stat.first == null) stat.first = t; }
   if (!sig) {
-    if (t - lastSeen > 0.6) msgs.push([mode === 'floor' ? 'Geh über das Handy, Kopf und Schultern ins Bild' : mode === 'pull' && lm ? 'Hände, Ellbogen und Schultern ins Bild' : lm ? 'Arme nicht gut sichtbar' : 'Keine Person erkannt', 'warn']);
+    if (t - lastSeen > 0.6) msgs.push([mode === 'floor' ? 'Geh über das Handy, Kopf und Schultern ins Bild' : mode === 'pullb' ? 'Schultern und Kopf müssen von unten im Bild sein' : mode === 'pull' && lm ? 'Hände, Ellbogen und Schultern ins Bild' : lm ? 'Arme nicht gut sichtbar' : 'Keine Person erkannt', 'warn']);
   } else {
     lastSeen = t;
     xs = sigFilter(sig.x, t);
@@ -995,7 +1029,7 @@ function frame(lm, t) {
   if (calib && t > calib.end) finishCalib();
   if (performance.now() < shallowMsgUntil) msgs.unshift(['Zu flach, nicht gezählt', 'warn']);
   if (performance.now() < savedMsgUntil) msgs.unshift([savedMsg, 'good']);
-  if (!msgs.length && sig && !calib) msgs.push(counting ? (counter.state === 'down' ? [mode === 'pull' ? 'Oben, jetzt runter' : 'Unten, jetzt hochdrücken', ''] : ['Erkannt · zählt mit', 'good']) : running ? ['Erkannt', 'good'] : ['Erkannt · drück Start', 'good']);
+  if (!msgs.length && sig && !calib) msgs.push(counting ? (counter.state === 'down' ? [isPull() ? 'Oben, jetzt runter' : 'Unten, jetzt hochdrücken', ''] : ['Erkannt · zählt mit', 'good']) : running ? ['Erkannt', 'good'] : ['Erkannt · drück Start', 'good']);
   chips(msgs);
   if (running || recState === 'ok') lastActive = t;
   else if (t - lastActive > 600) releaseCamera();   // long: re-opening the camera is what can trigger a new permission prompt
@@ -1006,29 +1040,70 @@ function finishCalib() {
   if (v.length < 20) { chips([['Kalibrierung fehlgeschlagen: zu wenig erkannt', 'warn']]); return; }
   const amp = v[Math.floor(v.length * 0.95)] - v[Math.floor(v.length * 0.05)];
   if (amp < 0.15) { showErr('Kalibrierung: kaum Bewegung erkannt. Stell das Handy so, dass Arme und Schultern gut zu sehen sind, und versuch es nochmal.'); return; }
-  calibDepth = Math.max(0.12, Math.min(mode === 'pull' ? 0.85 : 0.5, amp * 0.6)); store.set('pu.calib.' + mode, calibDepth);
+  calibDepth = Math.max(0.12, Math.min(isPull() ? 0.85 : 0.5, amp * 0.6)); store.set('pu.calib.' + mode, calibDepth);
   // back to the depth setting you had before (Locker / Normal / Streng); the measured value stays available as "Eigene"
   depthKey = calibPrev || 'normal'; store.set('pu.depth', depthKey); applyDepth(); counter.peak = null;
   showErr(''); savedMsgUntil = performance.now() + 6000; savedMsg = ('Kalibriert. Zurück bei ' + ({ easy: 'Locker', normal: 'Normal', strict: 'Streng', calib: 'Eigene' }[depthKey] || 'Normal') + ' · deine Tiefe ist unter „Eigene“ gespeichert');
 }
 
+/* ---------- Motion-sensor mode (phone on the body, no camera) ---------- */
+let motionOn = false, motionPrevT = 0;
+function motionDrive(a, t) {
+  if (!mt) mt = motionTracker(motionSign);
+  const x = mt.update(a, t), counting = running && $('cdown').hidden;
+  const xf = sigFilter(x, t);
+  if (calib) { calib.v.push(xf); if (t > calib.end) finishCalib(); }
+  if (!counting && !calib) { counter.peak = null; counter.state = 'up'; xs = xf; }
+  else if (counting) {
+    xs = xf; stat.frames++; stat.last = t; if (stat.first == null) stat.first = t;
+    if (t - stat.lastTr >= 0.012 && stat.trace.length < 9000) { stat.lastTr = t; stat.trace.push([Math.round((t - stat.t0) * 1000), Math.round(x * 1000)]); }
+    const ev = counter.update(xs, t); if (ev === 'rep') onRep(); else if (ev === 'shallow') onShallow();
+  }
+  if (t - lastGauge >= 0.05) { lastGauge = t; gauge(xf); }
+  if (t - lastTraceDraw >= 0.066) { lastTraceDraw = t; drawTrace(xf, t); }
+  if (t - motionLast >= 0.3) {
+    motionLast = t;
+    const msgs = [];
+    if (calib) msgs.push(['Kalibrierung: mach jetzt 2 saubere Klimmzüge · ' + Math.max(0, Math.ceil(calib.end - t)) + ' s', 'good']);
+    if (performance.now() < shallowMsgUntil) msgs.unshift(['Zu flach, nicht gezählt', 'warn']);
+    if (performance.now() < savedMsgUntil) msgs.unshift([savedMsg, 'good']);
+    if (!msgs.length) msgs.push(counting ? (counter.state === 'down' ? ['Oben, jetzt runter', ''] : ['Sensor zählt mit', 'good']) : running ? ['Gleich geht es los', ''] : ['Sensor bereit · drück Start', 'good']);
+    chips(msgs);
+  }
+}
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
+  motionDrive(a, performance.now() / 1000);
+}
+async function motionStart() {
+  if (typeof DeviceMotionEvent === 'undefined') throw new Error('Dieses Gerät meldet keine Bewegungsdaten. Nimm die Kamera-Modi.');
+  if (typeof DeviceMotionEvent.requestPermission === 'function') { const r = await DeviceMotionEvent.requestPermission(); if (r !== 'granted') throw new Error('Kein Zugriff auf die Bewegungssensoren. Erlaube ihn in den Safari-Einstellungen (Bewegung und Ausrichtung).'); }
+  if (!motionOn) { window.addEventListener('devicemotion', onMotion); motionOn = true; }
+  mt = motionTracker(motionSign); sigFilter.reset();
+}
+function motionStop() { if (motionOn) { window.removeEventListener('devicemotion', onMotion); motionOn = false; } }
 async function start() {
   showErr(''); $('after').hidden = true; unlockAudio();
-  try { $('go').textContent = 'Lädt …'; $('go').disabled = true; await ensureCamera(); }
+  try {
+    $('go').textContent = 'Lädt …'; $('go').disabled = true;
+    if (mode === 'motion') { await motionStart(); $('intro').hidden = true; $('gauge').hidden = false; chipsKey = ''; }
+    else await ensureCamera();
+  }
   catch (e) { $('go').textContent = 'Start'; $('go').disabled = false; showErr(camErr(e)); return; }
   acquireWL();
   running = true; $('go').disabled = false; $('go').textContent = 'Satz beenden'; $('go').classList.add('stop');
   counter.reset(); xs = null; sigFilter.reset(); sizeHist = {}; pullArmed = false; pullOff = 0; $('count').textContent = '0'; setStart = performance.now(); stat = newStat(setStart / 1000);
-  countdown(facing === 'environment' || mode === 'pull' ? 6 : 3);
+  countdown(facing === 'environment' || isPull() ? 6 : 3);
 }
 function countdown(n) {
   const el = $('cdown'); if (!running) { el.hidden = true; return; }
   el.hidden = false; el.textContent = String(n); el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); tone(660, 0.1);
   if (n > 1) setTimeout(() => countdown(n - 1), 1000);
-  else setTimeout(() => { el.hidden = true; if (!running) return; counter.peak = null; tone(990, 0.2); buzz(recState === 'ok' ? [140] : [50, 40, 50]); }, 1000);
+  else setTimeout(() => { el.hidden = true; if (!running) return; counter.peak = null; if (mt) mt.reset(); sigFilter.reset(); tone(990, 0.2); buzz(recState === 'ok' ? [140] : [50, 40, 50]); }, 1000);
 }
 function stop() {
   running = false; $('cdown').hidden = true;
+  if (mode === 'motion') { setTimeout(() => { if (!running && !calib) { motionStop(); $('intro').hidden = false; $('gauge').hidden = true; $('glabDown').hidden = true; chipsKey = ''; chips([['Sensor bereit · drück Start', 'good']]); } }, 600); }
   const nowT = performance.now() / 1000 - stat.t0, dropped = stat.reps.filter(x => x > nowT - 1.5).length;   // reaching for the stop button looks like a rep
   if (dropped && counter.reps > dropped) { counter.reps -= dropped; stat.reps.length -= dropped; $('count').textContent = String(counter.reps); }
   const e = saveSet(); syncNow(); logFlush();
@@ -1042,6 +1117,7 @@ $('go').onclick = () => running ? stop() : start();
 $('reset').onclick = () => { counter.reset(); xs = null; $('count').textContent = '0'; renderHist(); };
 $('depth').onclick = e => { const b = e.target.closest('button'); if (!b) return; depthKey = b.dataset.v; store.set('pu.depth', depthKey); applyDepth(); };
 $('calib').onclick = () => {
+  if (mode === 'motion') { motionStart().then(() => { $('intro').hidden = true; showErr(''); calibPrev = depthKey; calib = { v: [], end: performance.now() / 1000 + 10 }; tone(660, 0.1); }).catch(e => showErr(camErr(e))); return; }
   if (!camOn) { showErr('Die Kamera ist aus. Drück zuerst auf Start.'); return; }
   showErr(''); calibPrev = depthKey; calib = { v: [], end: performance.now() / 1000 + 8 }; tone(660, 0.1);
 };
@@ -1049,12 +1125,21 @@ $('mode').onclick = async e => {
   const b = e.target.closest('button'); if (!b || b.dataset.v === mode) return;
   pushMode = mode = b.dataset.v; store.set('pu.mode', mode); applyMode();
 };
+function afterModeChange() {
+  if (mode === 'motion') { if (camOn) releaseCamera(); $('intro').hidden = false; chipsKey = ''; chips([['Sensor bereit · drück Start', 'good']]); }
+  else { motionStop(); if (!camOn && !camPromise) ensureCamera().catch(e => chips([])); }
+}
+$('pmode').onclick = e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.v === mode || running) return;
+  pullMode = mode = b.dataset.v; store.set('pu.pullmode', mode); applyMode(); afterModeChange();
+};
+$('msign').onclick = () => { motionSign = -motionSign; store.set('pu.msign', motionSign); mt = null; applyMode(); };
 $('ex').onclick = e => {
   const b = e.target.closest('button'); if (!b || b.dataset.v === ex || running) return;
-  ex = b.dataset.v; store.set('pu.ex', ex); mode = ex === 'pull' ? 'pull' : pushMode;
+  ex = b.dataset.v; store.set('pu.ex', ex); mode = ex === 'pull' ? pullMode : pushMode;
   goal = store.get(ex === 'pull' ? 'pu.goal.pull' : 'pu.goal', ex === 'pull' ? 20 : 50); $('goal').value = goal; goalHit = false;
   plan = store.get(planKey(), planDefault());
-  applyMode(); renderHist();
+  applyMode(); renderHist(); afterModeChange();
 };
 $('goal').onchange = () => { goal = Math.max(0, Math.min(999, +$('goal').value || 0)); store.set(ex === 'pull' ? 'pu.goal.pull' : 'pu.goal', goal); goalHit = false; renderHist(); };
 $('goal').value = goal;
@@ -1151,7 +1236,7 @@ $('logNow').onclick = () => logFlush(true);
 $('logDel').onclick = () => { logCfg = null; try { localStorage.removeItem('pu.log'); } catch (e) {} logUi(); setLogMsg('Getrennt. Bereits hochgeladene Dateien bleiben im Repo.'); };
 logUi(); if (logCfg) setTimeout(() => logFlush(), 2500);
 // open the camera as soon as the app opens
-(async function autoCam() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
+(async function autoCam() { if (mode === 'motion') { $('intro').hidden = false; chips([['Sensor bereit · drück Start', 'good']]); return; } if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; try { await ensureCamera(); } catch (e) { chips([]); } })();
 
 /* ---------- Tabs ---------- */
 function showTab(t) {
@@ -1164,7 +1249,7 @@ $('tabbar').onclick = e => { const b = e.target.closest('button'); if (b) showTa
 showTab('train');
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '29';
+const APP_V = '30';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}

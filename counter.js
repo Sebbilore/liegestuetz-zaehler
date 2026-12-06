@@ -59,6 +59,24 @@
     };
     return c;
   }
-  const api = { oneEuro, createCounter, DEFAULT_K };
+  // Phone on the body (pocket, armband): vertical acceleration -> relative height. Gravity and drift are removed with leaky filters, so only the
+  // up and down of a rep remains. Returns x: 1 = low (hanging), smaller = higher up. sign: -1 on devices that report gravity with the other sign.
+  function motionTracker(sign = 1, scale = 0.3) {
+    const m = { g: null, v: 0, h: 0, t: 0 };
+    m.reset = () => { m.v = 0; m.h = 0; m.t = 0; };
+    m.update = (a, t) => {   // a = accelerationIncludingGravity {x,y,z}
+      if (!m.t) { m.t = t; if (!m.g) m.g = { x: a.x, y: a.y, z: a.z }; return 1; }
+      const dt = Math.min(0.1, Math.max(1e-3, t - m.t)); m.t = t;
+      const al = 1 - Math.exp(-dt / 1.5), g = m.g;
+      g.x += al * (a.x - g.x); g.y += al * (a.y - g.y); g.z += al * (a.z - g.z);
+      const gn = Math.hypot(g.x, g.y, g.z) || 1;
+      const av = sign * ((a.x - g.x) * g.x + (a.y - g.y) * g.y + (a.z - g.z) * g.z) / gn;   // m/s^2 along gravity, up = positive
+      m.v = m.v * Math.exp(-dt / 1.0) + av * dt;
+      m.h = m.h * Math.exp(-dt / 2.0) + m.v * dt;
+      return Math.min(1, 1 - m.h / scale);   // below the start height does not count
+    };
+    return m;
+  }
+  const api = { oneEuro, createCounter, DEFAULT_K, motionTracker };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);
