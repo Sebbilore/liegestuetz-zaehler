@@ -3,14 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#121413">
+<meta name="theme-color" content="#1c1c1c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Liegestütz-Zähler</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE everyday, training
    IDEA a gym scoreboard bolted above a training mat
@@ -18,22 +16,22 @@
    COLOUR mat graphite ground, chalk ink, signal orange for the count, green for a valid rep, red for too shallow
    TYPE Barlow Condensed 800 for numbers + Barlow
    LAYOUT laptop: camera stage left, controls column right; phone: stage fills top, compact controls below */
-:root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#121413);--panel:light-dark(#ffffff,#1c1f1d);--ink:light-dark(#151716,#f1efe9);--mute:light-dark(#5d625f,#a3a8a4);--line:light-dark(#d9d6cf,#2e3330);--hot:#ff5a1f;--ok:#1fbf6a;--bad:#e5484d;--stage:#0c0e0d}
+:root{color-scheme:light dark;--sf:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro",system-ui,"Helvetica Neue",sans-serif;--bg:light-dark(#f3f3f3,#1c1c1c);--panel:light-dark(#fff,#2b2b2b);--panel2:light-dark(#ececec,#333);--ink:light-dark(#1b1b1b,#f2f2f2);--mute:light-dark(#5c5c5c,#ababab);--line:light-dark(#e0e0e0,#3b3b3b);--hot:light-dark(#c42b67,#ff5c9d);--primary:#c42b67;--on-hot:#fff;--ok:light-dark(#1f7a4d,#6fd39a);--bad:light-dark(#b3261e,#ff8a9e);--stage:#000}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{min-height:100%}
-body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip;overflow-y:auto;-webkit-overflow-scrolling:touch}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 var(--sf);overflow-x:clip;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .app{min-height:100svh;display:grid;grid-template-rows:auto auto auto;align-content:start;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));padding-top:max(8px,env(safe-area-inset-top,0px));padding-bottom:max(10px,env(safe-area-inset-bottom,0px));gap:10px}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-h1{font:800 clamp(24px,4vw,34px)/1.05 "Barlow Condensed",sans-serif;letter-spacing:-.01em;margin:0}
+h1{font:800 clamp(24px,4vw,34px)/1.05 var(--sf);letter-spacing:-.01em;margin:0}
 .today{color:var(--mute);font-size:14px;white-space:nowrap}
 .today b{color:var(--ink)}
 .stage{position:relative;background:var(--stage);border-radius:14px;overflow:hidden;height:clamp(300px,56svh,620px)}
 #vid,#cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #vid{background:var(--stage)}
 .mirror{transform:scaleX(-1)}
-.count{position:absolute;left:14px;top:6px;font:800 clamp(96px,22vw,200px)/1 "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.55);font-variant-numeric:tabular-nums;transition:color .15s}
+.count{position:absolute;left:14px;top:6px;font:800 clamp(96px,22vw,200px)/1 var(--sf);color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.55);font-variant-numeric:tabular-nums;transition:color .15s}
 .count.pop{color:var(--ok)}
 .count.miss{color:var(--bad)}
 .gauge{position:absolute;right:14px;top:16px;bottom:64px;width:22px;border-radius:11px;background:rgba(255,255,255,.14);overflow:hidden}
@@ -50,10 +48,10 @@ h1{font:800 clamp(24px,4vw,34px)/1.05 "Barlow Condensed",sans-serif;letter-spaci
 .intro svg{width:min(420px,80vw);height:auto;justify-self:center}
 .intro ol{margin:0;padding-left:20px;max-width:30em;font-size:15px}
 .intro li{margin:4px 0}
-.cdown{position:absolute;inset:0;display:grid;place-items:center;font:800 160px/1 "Barlow Condensed",sans-serif;color:#fff;background:rgba(0,0,0,.35)}
+.cdown{position:absolute;inset:0;display:grid;place-items:center;font:800 160px/1 var(--sf);color:#fff;background:rgba(0,0,0,.35)}
 .panel{display:grid;gap:10px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-button,select{font:600 16px Barlow,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 14px;cursor:pointer}
+button,select{font:600 16px var(--sf);min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 14px;cursor:pointer}
 button:focus-visible,select:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 button:active{transform:translateY(1px)}
 #go{background:var(--hot);border-color:var(--hot);color:#fff;flex:1 1 160px;font-size:18px}
@@ -69,7 +67,7 @@ button:active{transform:translateY(1px)}
 details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 .trace{position:absolute;left:12px;right:52px;bottom:52px;height:56px;pointer-events:none;opacity:.9}
 .goal{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.goal input,.num{font:600 16px Barlow,sans-serif;width:72px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
+.goal input,.num{font:600 16px var(--sf);width:72px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;flex:1 1 120px}
 .bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
 .week{display:flex;align-items:flex-end;gap:6px;height:54px}
@@ -83,7 +81,7 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}
 @media(min-width:900px) and (min-aspect-ratio:4/3){html,body{height:100%;overflow:hidden}.app{height:100svh;min-height:0;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}header{grid-column:1/-1}.stage{height:auto}.panel{align-content:start;overflow:auto;min-height:0}}
 
 /* ---- v22 look: calm cards, big start button, bottom tab bar ---- */
-:root{--r:18px;--panel2:light-dark(#f7f6f2,#232724)}
+:root{--r:18px}
 body{font-size:16px;-webkit-font-smoothing:antialiased}
 .app{gap:12px;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 header{align-items:center;padding:2px 2px 0}
@@ -96,7 +94,7 @@ h1{font-size:clamp(22px,5vw,28px);letter-spacing:.01em}
 .panel{gap:12px}
 .tab{display:grid;gap:12px;align-content:start}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:10px}
-.card h2{margin:0;font:700 13px/1 Barlow,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--mute)}
+.card h2{margin:0;font:700 13px/1 var(--sf);letter-spacing:.09em;text-transform:uppercase;color:var(--mute)}
 #tab-train>.after{padding:12px 14px}
 #setCard .row{justify-content:space-between}
 #go{min-height:64px;border-radius:20px;font-size:21px;letter-spacing:.02em;box-shadow:0 8px 22px rgba(255,90,31,.32)}
@@ -115,14 +113,65 @@ details summary{font-size:15px}
 .hist span{background:var(--panel2);border-radius:999px;padding:3px 10px}
 .num,.goal input{border-radius:12px}
 @media(min-width:900px) and (min-aspect-ratio:4/3){.app{padding-bottom:10px}.tabbar{position:static;order:-1;border:0;background:none;backdrop-filter:none;padding:0 0 8px}.panel{grid-row:2}.stage.mini{height:auto}.stage.mini .intro,.stage.mini .gauge,.stage.mini .trace{display:grid}.stage.mini .count{font-size:clamp(96px,22vw,200px)}}
-@media(prefers-reduced-motion:reduce){.count,.gauge i,.stage{transition:none}}
+
+/* ---- v24 look: iOS system style (SF font, grouped surfaces, one accent) ---- */
+body{font:17px/1.35 var(--sf);letter-spacing:-.01em}
+h1{font:700 clamp(28px,7vw,34px)/1.1 var(--sf);letter-spacing:-.03em}
+.today{background:none;border:0;padding:0;font-size:15px;color:var(--mute)}
+.stage{border-radius:16px;box-shadow:none}
+.count{font:700 clamp(88px,24vw,180px)/1 var(--sf);letter-spacing:-.04em;text-shadow:0 1px 12px rgba(0,0,0,.35)}
+.cdown{font:700 150px/1 var(--sf);letter-spacing:-.04em}
+.chip{font-size:14px;font-weight:500;background:rgba(30,30,32,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.chip.good{background:#1f7a4d;color:#fff}.chip.warn{background:#b3261e;color:#fff}
+.card{border:0;border-radius:14px;padding:14px 16px;gap:12px}
+.card h2{font:600 13px/1.2 var(--sf);letter-spacing:0;text-transform:none;color:var(--mute)}
+button,select{font:500 17px var(--sf);letter-spacing:-.01em;border-radius:10px;border:0;background:var(--panel2);min-height:44px}
+button:active{transform:none;opacity:.6}
+#go{min-height:54px;border-radius:14px;font:600 18px var(--sf);box-shadow:none;background:var(--primary);color:#fff}
+#go.stop{background:var(--ink);color:var(--bg)}
+#reset{min-height:54px;border-radius:14px;font-size:16px;color:var(--hot);background:var(--panel)}
+.seg{border-radius:9px;padding:2px;background:light-dark(#7676801f,#7676803d)}
+.seg button{border-radius:7px;min-height:32px;font-size:14px;font-weight:500;color:var(--ink)}
+.seg button{white-space:nowrap;min-width:0;padding:0 10px}
+.seg button[aria-pressed=true]{background:light-dark(#fff,#636366);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.lbl{font-size:16px;color:var(--ink)}
+.row .lbl{color:var(--ink)}
+.note{font-size:13px;color:var(--mute);line-height:1.4}
+.num,.goal input,#tok,#logtok{font:500 17px var(--sf);border:0;background:var(--panel2);border-radius:10px;text-align:right}
+.step{font-size:20px}
+.tog{display:inline-flex;align-items:center;justify-content:space-between;gap:12px;width:100%;background:none;padding:0 2px;border-radius:0;font-size:17px;border-bottom:.5px solid var(--line);min-height:46px}
+.tog:last-child{border-bottom:0}
+.tog::after{content:"";flex:none;width:51px;height:31px;border-radius:16px;background:radial-gradient(circle 13px at 15.5px 15.5px,#fff 97%,transparent) no-repeat,light-dark(#78788029,#78788052);background-position:0 0;transition:background-position .2s,background-color .2s}
+.tog[aria-pressed=true]{border-color:var(--line);box-shadow:none}
+.tog[aria-pressed=true]::after{background:radial-gradient(circle 13px at 35.5px 15.5px,#fff 97%,transparent) no-repeat,var(--primary)}
+#calib,#tsnd,#flip,#exp,#imp,#syncOn,#syncNow,#syncPair,#syncDel,#logOn,#logNow,#logDel,#pairCopy,#afterOk{color:var(--hot);background:var(--panel2);font-weight:500;font-size:16px}
+.hist{font-size:15px}.hist span{background:none;padding:0;color:var(--mute)}
+.bar{height:4px}
+.week i{background:light-dark(#c7c7cc,#48484a);border-radius:4px}.week .t i{background:var(--hot)}
+.after{border:0;background:var(--panel);box-shadow:0 0 0 1.5px var(--hot) inset}
+.tabbar{background:color-mix(in srgb,var(--bg) 78%,transparent);border-top:.5px solid var(--line);gap:0}
+.tabbar button{min-height:50px;font-size:10px;font-weight:500;letter-spacing:.01em;background:none;gap:3px;border-radius:0}
+.tabbar svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tabbar button[aria-pressed=true]{color:var(--hot)}
+a{color:var(--hot)}
+
+/* silkreader proportions: small radii, flat, neutral greys, one pink primary */
+.stage{border-radius:8px}.card{border-radius:8px}.after{border-radius:8px}
+button,select,.num,.goal input,#tok,#logtok{border-radius:6px}
+#go,#reset{border-radius:6px}
+.seg{border-radius:6px}.seg button{border-radius:4px}
+.chip{border-radius:6px}
+.hist span{border-radius:0}
+.tabbar{border-top:1px solid var(--line)}
+@media(prefers-reduced-transparency:reduce){.tabbar,.chip{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}}
+@media(prefers-reduced-motion:reduce){.count,.gauge i,.stage,.tog::after{transition:none}}
 </style>
 </head>
 <body>
 <div class="app">
   <header>
-    <h1>Liegestütz-Zähler</h1>
-    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v23</span></div>
+    <h1>Liegestütze</h1>
+    <div class="today">Heute <b id="todayN">0</b> Wdh. <span id="fps" style="opacity:.6"></span> <span style="opacity:.6">· v26</span></div>
   </header>
 
   <div class="stage" id="stage">
@@ -143,7 +192,7 @@ details summary{font-size:15px}
         <circle cx="104" cy="66" r="14" fill="#f1efe9"/>
         <rect x="86" y="132" width="44" height="8" rx="3" fill="#1fbf6a"/>
         <path d="M108 128 L108 88" stroke="#1fbf6a" stroke-width="2" stroke-dasharray="4 5"/>
-        <text x="142" y="128" fill="#a3a8a4" font-size="13" font-family="Barlow">Handy flach unter dem Gesicht, Display nach oben</text>
+        <text x="142" y="128" fill="#a3a8a4" font-size="13" font-family="system-ui">Handy flach unter dem Gesicht, Display nach oben</text>
       </svg>
       <ol>
         <li>Handy flach unter dein Gesicht oder deine Brust legen. Selfie-Kamera: Display nach oben. Rückkamera: Display nach unten, du merkst „erkannt“ per Vibration und Ton.</li>
@@ -161,8 +210,8 @@ details summary{font-size:15px}
         <circle cx="104" cy="96" r="14" fill="#f1efe9"/>
         <g fill="#1fbf6a"><rect x="12" y="86" width="22" height="40" rx="4"/><rect x="16" y="91" width="14" height="26" rx="2" fill="#0c0e0d"/><rect x="8" y="124" width="30" height="16" rx="3" fill="#3a403c"/></g>
         <path d="M44 100 C70 90 80 92 96 95" stroke="#1fbf6a" stroke-width="2" stroke-dasharray="4 5" fill="none"/>
-        <text x="12" y="76" fill="#a3a8a4" font-size="13" font-family="Barlow">Handy</text>
-        <text x="178" y="166" fill="#a3a8a4" font-size="13" font-family="Barlow">ca. 1,5–2,5 m seitlich oder vor dir</text>
+        <text x="12" y="76" fill="#a3a8a4" font-size="13" font-family="system-ui">Handy</text>
+        <text x="178" y="166" fill="#a3a8a4" font-size="13" font-family="system-ui">ca. 1,5–2,5 m seitlich oder vor dir</text>
       </svg>
       <ol>
         <li>Handy hochkant oder quer auf den Boden stellen, am besten seitlich von dir.</li>
@@ -291,7 +340,7 @@ details summary{font-size:15px}
       <div id="sync" style="margin:8px 0 12px">
         <p class="note" style="margin:0 0 6px"><b>Abgleich zwischen Geräten (optional)</b><br>Deine Sätze liegen dann in einem versteckten Gist in deinem GitHub-Konto. <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Liegestuetze" target="_blank" rel="noopener">Token mit nur „gist“-Recht erstellen</a>, kopieren und hier einfügen. Der Token bleibt nur auf diesem Gerät.</p>
         <div class="row" id="syncOff">
-          <input id="tok" type="password" autocomplete="off" placeholder="Token einfügen" style="flex:1 1 160px;min-height:44px;font:16px Barlow,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px">
+          <input id="tok" type="password" autocomplete="off" placeholder="Token einfügen" style="flex:1 1 160px;min-height:44px;font:16px var(--sf);border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px">
           <button id="syncOn">Verbinden</button>
         </div>
         <div class="row" id="syncOnRow" hidden>
@@ -309,7 +358,7 @@ details summary{font-size:15px}
       <div id="logbox" style="margin:8px 0 12px">
         <p class="note" style="margin:0 0 6px"><b>Log online speichern (für die Verbesserung der Erkennung)</b><br>Jeder Satz wird mit Messkurve als Datei im <b>öffentlichen</b> Repo <i>Sebbilore/liegestuetz-zaehler</i> (Zweig „logs“) abgelegt, damit Claude sie lesen kann. Öffentlich sichtbar sind Gewicht, Wiederholungen, Tempo und Messkurve. Keine Bilder, kein Name. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Token erstellen</a>: nur dieses Repo auswählen, Berechtigung „Contents: Read and write“.</p>
         <div class="row" id="logOff">
-          <input id="logtok" type="password" autocomplete="off" placeholder="Token einfügen" style="flex:1 1 160px;min-height:44px;font:16px Barlow,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px">
+          <input id="logtok" type="password" autocomplete="off" placeholder="Token einfügen" style="flex:1 1 160px;min-height:44px;font:16px var(--sf);border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px">
           <button id="logOn">Verbinden</button>
         </div>
         <div class="row" id="logOnRow" hidden><button id="logNow">Jetzt hochladen</button><button id="logDel">Trennen</button></div>
@@ -323,10 +372,10 @@ details summary{font-size:15px}
     </div>
   </div>
   <nav class="tabbar" id="tabbar" aria-label="Bereiche">
-    <button data-t="train" aria-pressed="true"><i>●</i>Training</button>
-    <button data-t="log" aria-pressed="false"><i>▤</i>Verlauf</button>
-    <button data-t="plan" aria-pressed="false"><i>◎</i>Plan</button>
-    <button data-t="set" aria-pressed="false"><i>⚙</i>Einstellungen</button>
+    <button data-t="train" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>Training</button>
+    <button data-t="log" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Verlauf</button>
+    <button data-t="plan" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Plan</button>
+    <button data-t="set" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Einstellungen</button>
   </nav>
 </div>
 
@@ -1033,7 +1082,7 @@ $('tabbar').onclick = e => { const b = e.target.closest('button'); if (b) showTa
 showTab('train');
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '23';
+const APP_V = '26';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
