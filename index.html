@@ -824,15 +824,19 @@ function tone(freq, dur, type = 'sine', vol = 0.25) {
   webTone(freq, dur, type, vol);
 }
 function buzz(p) { if (!vib || !canVib) return; try { navigator.vibrate(p); } catch (e) {} }
+// Set the audio session early and again after the camera opens/app returns: iOS may otherwise switch it and stop the music
+function applySession() { try { if (navigator.audioSession) navigator.audioSession.type = musicMix ? 'ambient' : 'playback'; } catch (e) {} }
+applySession();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applySession(); });
 function unlockAudio() {
-  if (audioPrimed && ac && ac.state === 'running') return;
-  try { if (navigator.audioSession) navigator.audioSession.type = musicMix ? 'ambient' : 'playback'; } catch (e) {}
-  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (audioPrimed && (ac || (IOS && musicMix)) && (!ac || ac.state === 'running')) return;
+  applySession();
+  if (!ac && !(IOS && musicMix)) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
   try { ac && ac.resume && ac.resume(); } catch (e) {}
   if (!audioPrimed) {
     audioPrimed = true;
     for (const [f, d, t = 'sine', v = .25] of TONES) { const a = toneEl(f, d, t, v); a.muted = true; a._priming = true; const p = a.play(); if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; a.muted = false; a._priming = false; }).catch(() => { a.muted = false; a._priming = false; audioPrimed = false; }); else a._priming = false; }
-    if (voice) try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+    if (voice && !musicMix) try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
   }
 }
 // With "Musik weiterlaufen lassen" audio is only touched when a set starts (any earlier audio use stops Spotify & co. on iPhone)
@@ -917,7 +921,7 @@ async function startCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Dieser Browser erlaubt hier keinen Kamerazugriff. Öffne die Seite in Chrome oder Safari.');
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: fpsMode === 'eco' ? 30 : 60 } }, audio: false }); camFpsUsed = fpsMode; }
   catch (e) { if (e && e.name === 'NotAllowedError') throw e; stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false }); }
-  video.srcObject = stream; await video.play();
+  applySession(); video.srcObject = stream; await video.play(); applySession();
   cv.classList.toggle('mirror', facing === 'user'); video.classList.toggle('mirror', facing === 'user');
 }
 const camLive = () => !!(stream && stream.getVideoTracks().some(t => t.readyState === 'live'));
@@ -1249,7 +1253,7 @@ $('tabbar').onclick = e => { const b = e.target.closest('button'); if (b) showTa
 showTab('train');
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '30';
+const APP_V = '31';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
