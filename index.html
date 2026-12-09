@@ -820,7 +820,7 @@ function webTone(freq, dur, type, vol) {
 }
 function tone(freq, dur, type = 'sine', vol = 0.25) {
   if (!sound) return;
-  if (IOS) { try { const a = toneEl(freq, dur, type, vol); if (a._priming) { setTimeout(() => tone(freq, dur, type, vol), 150); return; } a.currentTime = 0; const p = a.play(); if (p && p.catch) p.catch(() => webTone(freq, dur, type, vol)); return; } catch (e) {} }
+  if (IOS && !musicMix) { try { const a = toneEl(freq, dur, type, vol); if (a._priming) { setTimeout(() => tone(freq, dur, type, vol), 150); return; } a.currentTime = 0; const p = a.play(); if (p && p.catch) p.catch(() => webTone(freq, dur, type, vol)); return; } catch (e) {} }
   webTone(freq, dur, type, vol);
 }
 function buzz(p) { if (!vib || !canVib) return; try { navigator.vibrate(p); } catch (e) {} }
@@ -829,11 +829,13 @@ function applySession() { try { if (navigator.audioSession) navigator.audioSessi
 applySession();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applySession(); });
 function unlockAudio() {
-  if (audioPrimed && (ac || (IOS && musicMix)) && (!ac || ac.state === 'running')) return;
+  // With music mix, beeps use Web Audio (the <audio> elements took over the session and stopped Spotify on Start); without it, <audio> files
+  const needEl = IOS && !musicMix;
+  if ((!needEl || audioPrimed) && ac && ac.state === 'running') return;
   applySession();
-  if (!ac && !(IOS && musicMix)) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
   try { ac && ac.resume && ac.resume(); } catch (e) {}
-  if (!audioPrimed) {
+  if (needEl && !audioPrimed) {
     audioPrimed = true;
     for (const [f, d, t = 'sine', v = .25] of TONES) { const a = toneEl(f, d, t, v); a.muted = true; a._priming = true; const p = a.play(); if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; a.muted = false; a._priming = false; }).catch(() => { a.muted = false; a._priming = false; audioPrimed = false; }); else a._priming = false; }
     if (voice && !musicMix) try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
@@ -1253,7 +1255,7 @@ $('tabbar').onclick = e => { const b = e.target.closest('button'); if (b) showTa
 showTab('train');
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '31';
+const APP_V = '32';
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
