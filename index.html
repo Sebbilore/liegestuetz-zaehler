@@ -404,6 +404,8 @@ button,select,.num,.goal input,#tok,#logtok{border-radius:6px}
       </div>
       <div class="row" style="margin:8px 0 0"><button class="tog" id="learned" aria-pressed="true">Gelernte Werte nutzen</button></div>
       <p class="note" id="learnedNote" style="margin:4px 0 8px"></p>
+      <div class="row" style="margin:8px 0 0"><button id="reload">Neueste Version laden</button></div>
+      <p class="note" id="verNote" style="margin:4px 0 8px"></p>
       </section>
       <section class="card"><h2>Daten &amp; Abgleich</h2>
       <div class="row" style="margin:8px 0">
@@ -1255,7 +1257,8 @@ $('tabbar').onclick = e => { const b = e.target.closest('button'); if (b) showTa
 showTab('train');
 renderHist(); renderAcc(); loadParams();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadParams(); });
-const APP_V = '32';
+const APP_V = '33';
+$('verNote').textContent = 'Installierte Version: ' + APP_V; $('reload').onclick = () => hardReload();
 async function hardReload() {
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
